@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const connectMongoDB = require('./src/config/mongodb.config');
 
 const HealthService = require('./src/services/health.service');
 const HealthController = require('./src/controllers/health.controller');
@@ -32,6 +33,18 @@ app.use(notFound);
 app.use(errorHandler);
 
 // Start Server
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+    try {
+        await connectMongoDB();
+
+        app.listen(PORT, () => {
+            console.log(`Server running on port ${PORT}`);
+        });
+
+    } catch (error) {
+        console.error('Failed to start server:', error.message);
+        process.exit(1);
+    }
+};
+
+startServer();
