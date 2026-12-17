@@ -1,4 +1,4 @@
-
+require('dotenv').config();
 const express = require('express');
 
 const HealthService = require('./src/services/health.service');
