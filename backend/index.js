@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const connectMongoDB = require('./src/config/mongodb.config');
+const configureSecurity = require('./src/middleware/security.middleware');
 
 const HealthService = require('./src/services/health.service');
 const HealthController = require('./src/controllers/health.controller');
@@ -15,6 +16,7 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(requestLogger);
+configureSecurity(app);
 app.use(express.json());
 
 // Dependency Injection
