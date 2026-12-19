@@ -1,10 +1,20 @@
+
 class OtpChallengeRepository {
     constructor(otpChallengeModel) {
         this.otpChallengeModel = otpChallengeModel;
     }
 
-    async create(data) {
-        return this.otpChallengeModel.create(data);
+    async withTransaction(operation) {
+        return this.otpChallengeModel.db.transaction(operation);
+    }
+
+    async create(data, session = null) {
+        const documents = await this.otpChallengeModel.create(
+            [data],
+            { session }
+        );
+
+        return documents[0];
     }
 
     async findByChallengeId(challengeId) {
@@ -19,7 +29,7 @@ class OtpChallengeRepository {
             .sort({ createdAt: -1 });
     }
 
-    async invalidatePrevious(userId, purpose) {
+    async invalidatePrevious(userId, purpose, session = null) {
         return this.otpChallengeModel.updateMany(
             {
                 userId,
@@ -29,7 +39,8 @@ class OtpChallengeRepository {
             },
             {
                 $set: { isInvalidated: true }
-            }
+            },
+            { session }
         );
     }
 

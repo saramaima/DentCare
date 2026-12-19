@@ -1,3 +1,4 @@
+
 const AppError = require('../utils/appError');
 
 const {
@@ -8,60 +9,74 @@ const {
 } = require('../utils/otp.utils');
 
 class OtpService {
-    constructor(otpChallengeRepository) {
+    constructor(
+        otpChallengeRepository,
+        otpRateLimitRepository
+    ) {
         this.otpChallengeRepository = otpChallengeRepository;
+        this.otpRateLimitRepository = otpRateLimitRepository;
 
         this.expirationMinutes = 5;
-        this.resendCooldownSeconds = 60;
         this.maxAttempts = 5;
     }
 
     async createChallenge(userId, purpose = 'LOGIN') {
-        const latest =
-            await this.otpChallengeRepository.findLatest(
-                userId,
-                purpose
-            );
-
-        if (latest) {
-            const elapsedSeconds =
-                (Date.now() - latest.lastSentAt.getTime()) / 1000;
-
-            if (elapsedSeconds < this.resendCooldownSeconds) {
-                throw new AppError(
-                    'Please wait before requesting another OTP',
-                    429
-                );
-            }
-        }
-
-        const otp = generateOTP();
-        const challengeId = generateChallengeId();
-
-        const expiresAt = new Date(
-            Date.now() + this.expirationMinutes * 60 * 1000
-        );
-
-        await this.otpChallengeRepository.invalidatePrevious(
+        await this.otpRateLimitRepository.ensureRecord(
             userId,
             purpose
         );
 
-        await this.otpChallengeRepository.create({
-            userId,
-            challengeId,
-            otpHash: hashOTP(otp, challengeId),
-            purpose,
-            attempts: 0,
-            expiresAt,
-            lastSentAt: new Date()
-        });
+        return this.otpChallengeRepository.withTransaction(
+            async (session) => {
 
-        return {
-            challengeId,
-            otp,
-            expiresAt
-        };
+                const reservation =
+                    await this.otpRateLimitRepository.reserveRequest(
+                        userId,
+                        purpose,
+                        session
+                    );
+
+                if (!reservation) {
+                    throw new AppError(
+                        'Too many OTP requests. Please try again later',
+                        429
+                    );
+                }
+
+                const otp = generateOTP();
+                const challengeId = generateChallengeId();
+
+                const expiresAt = new Date(
+                    Date.now() +
+                    this.expirationMinutes * 60 * 1000
+                );
+
+                await this.otpChallengeRepository.invalidatePrevious(
+                    userId,
+                    purpose,
+                    session
+                );
+
+                await this.otpChallengeRepository.create(
+                    {
+                        userId,
+                        challengeId,
+                        otpHash: hashOTP(otp, challengeId),
+                        purpose,
+                        attempts: 0,
+                        expiresAt,
+                        lastSentAt: new Date()
+                    },
+                    session
+                );
+
+                return {
+                    challengeId,
+                    otp,
+                    expiresAt
+                };
+            }
+        );
     }
 
     async verifyChallenge(challengeId, otp, purpose = 'LOGIN') {
@@ -81,6 +96,19 @@ class OtpService {
             throw new AppError(
                 'Invalid or expired OTP',
                 400
+            );
+        }
+
+        const reservation =
+            await this.otpRateLimitRepository.reserveVerificationAttempt(
+                challenge.userId,
+                purpose
+            );
+
+        if (!reservation) {
+            throw new AppError(
+                'Too many verification attempts. Please try again later',
+                429
             );
         }
 
