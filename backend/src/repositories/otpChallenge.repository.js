@@ -79,6 +79,21 @@ class OtpChallengeRepository {
             }
         );
     }
+
+
+    async invalidateChallenge(challengeId) {
+    return this.otpChallengeModel.updateOne(
+        {
+            challengeId,
+            consumedAt: null
+        },
+        {
+            $set: {
+                isInvalidated: true
+            }
+        }
+    );
+}
 }
 
 module.exports = OtpChallengeRepository;

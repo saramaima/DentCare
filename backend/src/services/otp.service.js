@@ -143,6 +143,13 @@ class OtpService {
             verified: true
         };
     }
+
+
+    async invalidateChallenge(challengeId) {
+    return this.otpChallengeRepository.invalidateChallenge(
+        challengeId
+    );
+}
 }
 
 module.exports = OtpService;

@@ -55,14 +55,16 @@ const registerValidator = [
         .withMessage('Full name must be 3 to 100 characters'),
 
     body('email')
-        .isString()
-        .bail()
-        .trim()
-        .isEmail()
-        .withMessage('Please enter a valid email')
-        .bail()
-        .isLength({ max: 255 })
-        .toLowerCase(),
+    .isString()
+    .withMessage('Email must be a string')
+    .bail()
+    .trim()
+    .isEmail()
+    .withMessage('Please enter a valid email')
+    .bail()
+    .isLength({ max: 255 })
+    .toLowerCase(),
+
 
     body('password')
         .isString()
@@ -105,8 +107,10 @@ const registerValidator = [
         .withMessage('Birth date must be valid and not in the future'),
 
     body('gender')
-        .isIn(['MALE', 'FEMALE'])
-        .withMessage('Gender must be MALE or FEMALE'),
+    .isString()
+    .bail()
+    .isIn(['MALE', 'FEMALE'])
+    .withMessage('Gender must be MALE or FEMALE'),
 
     body('address')
         .optional()
@@ -125,5 +129,6 @@ const registerValidator = [
 
 module.exports = {
     loginValidator,
+    verifyOtpValidator,
     registerValidator
 };
