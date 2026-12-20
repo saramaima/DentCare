@@ -1,6 +1,7 @@
 
 require('dotenv').config();
-
+const LoginRateLimit =
+    require('./src/models/loginRateLimit.model');
 const connectMongoDB =
     require('./src/config/mongodb.config');
 
@@ -33,7 +34,7 @@ const startServer = async () => {
         // Ensure OTP indexes are ready
         await OtpChallenge.createIndexes();
         await OtpRateLimit.createIndexes();
-
+        await LoginRateLimit.createIndexes();
         // Create Express application
         const app = createApp({ prisma });
 

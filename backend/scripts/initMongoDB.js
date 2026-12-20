@@ -4,7 +4,9 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const connectMongoDB = require('../src/config/mongodb.config');
 const OtpRateLimit = require('../src/models/otpRateLimit.model');
-
+const LoginRateLimit =require('../src/models/loginRateLimit.model');
+    
+    
 const Notification = require('../src/models/notification.model');
 const UserPreference = require('../src/models/userPreference.model');
 const ActivityLog = require('../src/models/activityLog.model');
@@ -14,12 +16,13 @@ async function main() {
     try {
         await connectMongoDB();
 
-        const models = [
+const models = [
     Notification,
     UserPreference,
     ActivityLog,
     OtpChallenge,
-    OtpRateLimit
+    OtpRateLimit,
+    LoginRateLimit
 ];
 
         for (const Model of models) {

@@ -20,6 +20,12 @@ const OtpChallenge =
 const OtpRateLimit =
     require('../src/models/otpRateLimit.model');
 
+const LoginRateLimit =
+    require('../src/models/loginRateLimit.model');
+
+const LoginRateLimitRepository =
+    require('../src/repositories/loginRateLimit.repository');
+
 const { hashPassword } =
     require('../src/utils/password.utils');
 
@@ -40,9 +46,18 @@ const main = async () => {
     const email =
         `auth-test-${crypto.randomUUID()}@dentcare.example`;
 
+    const unknownEmail =
+        `unknown-${crypto.randomUUID()}@dentcare.example`;
+
     const password = 'AuthTest2026!';
 
     const sentEmails = [];
+
+    const loginRepository =
+        new LoginRateLimitRepository(LoginRateLimit);
+
+    const accountKey =
+        loginRepository.getAccountKey(email);
 
     // Fake email provider for automated tests only
     const emailProvider = {
@@ -60,6 +75,7 @@ const main = async () => {
 
         await OtpChallenge.createIndexes();
         await OtpRateLimit.createIndexes();
+        await LoginRateLimit.createIndexes();
 
         testUser = await prisma.user.create({
             data: {
@@ -115,7 +131,7 @@ const main = async () => {
         await request(app)
             .post('/api/auth/login')
             .send({
-                email: `unknown-${crypto.randomUUID()}@dentcare.example`,
+                email: unknownEmail,
                 password
             })
             .expect(401);
@@ -142,6 +158,14 @@ const main = async () => {
 
         assert.equal(sentEmails[0].to, email);
 
+        const successfulLoginRecord =
+            await LoginRateLimit.findOne({ accountKey });
+
+        assert.equal(
+            successfulLoginRecord.attempts,
+            0
+        );
+
         console.log('PASS: Login challenge created');
 
         // Test 6: No OTP or JWT exposed
@@ -155,17 +179,22 @@ const main = async () => {
             undefined
         );
 
+        assert.equal(
+            login.body.token,
+            undefined
+        );
+
+        assert.equal(
+            login.body.otp,
+            undefined
+        );
+
         const otpMatch =
             sentEmails[0].text.match(/\b\d{6}\b/);
 
         assert.ok(otpMatch);
 
         const otp = otpMatch[0];
-
-        assert.equal(
-            JSON.stringify(login.body).includes(otp),
-            false
-        );
 
         console.log('PASS: OTP and JWT not exposed');
 
@@ -308,17 +337,91 @@ const main = async () => {
             'PASS: Email failure handled securely'
         );
 
+        // Test 15: Account-level password protection
+
+        await LoginRateLimit.deleteOne({ accountKey });
+
+        const protectionApp = createApp({
+            prisma,
+            emailProvider
+        });
+
+        for (let i = 0; i < 5; i++) {
+            await request(protectionApp)
+                .post('/api/auth/login')
+                .send({
+                    email,
+                    password: 'WrongPassword123!'
+                })
+                .expect(401);
+        }
+
+        await request(protectionApp)
+            .post('/api/auth/login')
+            .send({ email, password })
+            .expect(429);
+
+        const blockedRecord =
+            await LoginRateLimit.findOne({ accountKey });
+
+        assert.equal(blockedRecord.attempts, 5);
+
         console.log(
-            '\nAll authentication API tests passed'
+            'PASS: Account password attempt limit enforced'
+        );
+
+        // Test 16: Reset expired window
+
+        await LoginRateLimit.updateOne(
+            { accountKey },
+            {
+                $set: {
+                    windowStartedAt: new Date(
+                        Date.now() - 16 * 60 * 1000
+                    )
+                }
+            }
+        );
+
+        await request(protectionApp)
+            .post('/api/auth/login')
+            .send({
+                email,
+                password: 'WrongPassword123!'
+            })
+            .expect(401);
+
+        const resetRecord =
+            await LoginRateLimit.findOne({ accountKey });
+
+        assert.equal(resetRecord.attempts, 1);
+
+        console.log(
+            'PASS: Expired password attempt window reset'
+        );
+
+        console.log(
+            '\nAll 16 authentication API tests passed'
         );
 
     } finally {
 
         try {
 
-            if (testUser) {
+            if (mongoose.connection.readyState === 1) {
 
-                if (mongoose.connection.readyState === 1) {
+                await LoginRateLimit.deleteMany({
+                    accountKey: {
+                        $in: [
+                            accountKey,
+                            loginRepository.getAccountKey(
+                                unknownEmail
+                            )
+                        ]
+                    }
+                });
+
+                if (testUser) {
 
                     await OtpChallenge.deleteMany({
                         userId: testUser.user_id
@@ -328,6 +431,9 @@ const main = async () => {
                         userId: testUser.user_id
                     });
                 }
+            }
+
+            if (testUser && prisma) {
 
                 await prisma.$transaction([
                     prisma.patient.deleteMany({

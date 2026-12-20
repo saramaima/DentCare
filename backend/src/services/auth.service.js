@@ -1,4 +1,4 @@
-
+const crypto = require('node:crypto');
 const {
     hashPassword,
     comparePassword
@@ -10,16 +10,24 @@ const AppError = require('../utils/appError');
 
 class AuthService {
     constructor(
-        userRepository,
-        userPreferenceRepository,
-        otpService,
-        emailService
-    ) {
-        this.userRepository = userRepository;
-        this.userPreferenceRepository = userPreferenceRepository;
-        this.otpService = otpService;
-        this.emailService = emailService;
-    }
+    userRepository,
+    userPreferenceRepository,
+    otpService,
+    emailService,
+    loginRateLimitRepository
+) {
+    this.userRepository = userRepository;
+    this.userPreferenceRepository =
+        userPreferenceRepository;
+
+    this.otpService = otpService;
+    this.emailService = emailService;
+
+    this.loginRateLimitRepository =
+        loginRateLimitRepository;
+
+    this.dummyPasswordHash = null;
+}
 
     async registerPatient(data) {
         const email = data.email.trim().toLowerCase();
@@ -77,37 +85,63 @@ class AuthService {
         }
     }
 
-    async verifyCredentials(email, password) {
-        const user =
-            await this.userRepository.findByEmail(email);
+     
+async verifyCredentials(email, password) {
+    const reservation =
+        await this.loginRateLimitRepository.reserveAttempt(
+            email
+        );
 
-        if (!user || !user.is_active) {
-            throw new AppError(
-                'Invalid email or password',
-                401
-            );
-        }
-
-        const passwordValid =
-            await comparePassword(
-                password,
-                user.password_hash
-            );
-
-        if (!passwordValid) {
-            throw new AppError(
-                'Invalid email or password',
-                401
-            );
-        }
-
-        return {
-            userId: user.user_id,
-            fullName: user.full_name,
-            email: user.email,
-            role: user.role
-        };
+    if (!reservation) {
+        throw new AppError(
+            'Too many login attempts. Please try again later.',
+            429
+        );
     }
+
+    const user =
+        await this.userRepository.findByEmail(email);
+
+    // Dummy hash for unknown accounts
+    if (!this.dummyPasswordHash) {
+        this.dummyPasswordHash = hashPassword(
+            crypto.randomBytes(32).toString('hex')
+        );
+    }
+
+    const dummyHash = await this.dummyPasswordHash;
+
+    const passwordHash =
+        user ? user.password_hash : dummyHash;
+
+    const passwordValid = await comparePassword(
+        password,
+        passwordHash
+    );
+
+    if (
+        !user ||
+        !user.is_active ||
+        !passwordValid
+    ) {
+        throw new AppError(
+            'Invalid email or password',
+            401
+        );
+    }
+
+    await this.loginRateLimitRepository.resetAttempts(
+        reservation
+    );
+
+    return {
+        userId: user.user_id,
+        fullName: user.full_name,
+        email: user.email,
+        role: user.role
+    };
+}
+
 
     async login(email, password) {
         const user = await this.verifyCredentials(
