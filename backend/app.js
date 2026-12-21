@@ -1,6 +1,18 @@
 
 const express = require('express');
 
+const SettingsRepository =
+    require('./src/repositories/settings.repository');
+
+const SettingsService =
+    require('./src/services/settings.service');
+
+const SettingsController =
+    require('./src/controllers/settings.controller');
+
+const createSettingsRouter =
+    require('./src/routes/settings.routes');
+
 const DashboardRepository =
     require('./src/repositories/dashboard.repository');
 
@@ -295,6 +307,27 @@ const dashboardService =
 const dashboardController =
     new DashboardController(dashboardService);    
     
+
+
+    // Settings Module
+
+const settingsRepository =
+    new SettingsRepository(
+        prisma,
+        UserPreference
+    );
+
+const settingsService =
+    new SettingsService(
+        settingsRepository
+    );
+
+const settingsController =
+    new SettingsController(
+        settingsService
+    );
+
+
     // API Routes
     app.use(
         '/api/health',
@@ -358,6 +391,14 @@ app.use(
     '/api/dashboard',
     createDashboardRouter(
         dashboardController,
+        activeAccount
+    )
+);
+
+app.use(
+    '/api/settings',
+    createSettingsRouter(
+        settingsController,
         activeAccount
     )
 );
