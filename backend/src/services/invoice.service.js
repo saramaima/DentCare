@@ -3,14 +3,22 @@ const AppError = require('../utils/appError');
 
 class InvoiceService {
 
-    constructor(invoiceRepository) {
+    constructor(
+        invoiceRepository,
+        notificationEventService = null
+    ) {
+
         this.invoiceRepository =
             invoiceRepository;
+
+        this.notificationEventService =
+            notificationEventService;
     }
 
     ensureAdmin(user) {
 
         if (user.role !== 'ADMIN') {
+
             throw new AppError(
                 'Access denied',
                 403
@@ -21,6 +29,7 @@ class InvoiceService {
     async getInvoices(query, user) {
 
         return this.invoiceRepository.findAll({
+
             user,
 
             search: query.search,
@@ -46,6 +55,7 @@ class InvoiceService {
             );
 
         if (!invoice) {
+
             throw new AppError(
                 'Invoice not found',
                 404
@@ -55,7 +65,11 @@ class InvoiceService {
         return invoice;
     }
 
-    async updateDiscount(invoiceId, discount, user) {
+    async updateDiscount(
+        invoiceId,
+        discount,
+        user
+    ) {
 
         this.ensureAdmin(user);
 
@@ -67,6 +81,7 @@ class InvoiceService {
                 String(discount)
             )
         ) {
+
             throw new AppError(
                 'Invalid discount amount',
                 400
@@ -79,20 +94,34 @@ class InvoiceService {
         );
     }
 
-    async markAsPaid(invoiceId, confirmed, user) {
+    async markAsPaid(
+        invoiceId,
+        confirmed,
+        user
+    ) {
 
         this.ensureAdmin(user);
 
         if (confirmed !== true) {
+
             throw new AppError(
                 'Payment confirmation is required',
                 400
             );
         }
 
-        return this.invoiceRepository.markAsPaid(
-            invoiceId
-        );
+        const invoice =
+            await this.invoiceRepository.markAsPaid(
+                invoiceId
+            );
+
+        if (this.notificationEventService) {
+
+            await this.notificationEventService
+                .invoicePaid(invoiceId);
+        }
+
+        return invoice;
     }
 }
 

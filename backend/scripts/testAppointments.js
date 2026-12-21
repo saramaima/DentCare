@@ -3,6 +3,35 @@ require('dotenv').config();
 
 const assert = require('node:assert/strict');
 const request = require('supertest');
+
+
+const mongoose = require('mongoose');
+const connectMongoDB =
+    require('../src/config/mongodb.config');
+
+const Notification =
+    require('../src/models/notification.model');
+
+async function expectNotifications(
+    type, referenceId, title, userIds
+) {
+    const rows = await Notification.find({
+        type,
+        referenceId,
+        title
+    }).lean();
+
+    assert.deepEqual(
+        rows.map(row => row.userId)
+            .sort((a, b) => a - b),
+        [...userIds].sort((a, b) => a - b)
+    );
+
+    assert.ok(
+        rows.every(row => row.isRead === false)
+    );
+}
+
 const { DateTime } = require('luxon');
 
 const getPrisma =
@@ -43,6 +72,7 @@ async function main() {
         await prisma.$connect();
         await prisma.$queryRaw`SELECT 1`;
 
+        await connectMongoDB();
         const app = createApp({ prisma });
 
         const admin = await prisma.user.findFirst({
@@ -375,6 +405,24 @@ async function main() {
 
         pass('Patient booking confirmed');
 
+
+        await expectNotifications(
+            'APPOINTMENT',
+            appointmentId,
+            'Appointment confirmed',
+            [patients[0].user_id]
+        );
+
+        await expectNotifications(
+            'APPOINTMENT',
+            appointmentId,
+            'New appointment',
+            [doctor.user_id]
+        );
+
+        pass('Booking notifications reach patient and doctor');
+    
+
         // Test 11
 
         assert.equal(
@@ -402,6 +450,18 @@ async function main() {
         assert.equal(duplicate.status, 409);
 
         pass('Doctor double booking prevented');
+
+
+        assert.equal(
+            await Notification.countDocuments({
+                type: 'APPOINTMENT',
+                referenceId: appointmentId
+            }),
+            2
+        );
+
+        pass('Rejected booking does not duplicate notifications');
+    
 
         // Test 13
 
@@ -515,6 +575,20 @@ async function main() {
 
         pass('Reschedule preserves price and duration');
 
+
+        await expectNotifications(
+            'APPOINTMENT',
+            appointmentId,
+            'Appointment rescheduled',
+            [
+                patients[0].user_id,
+                doctor.user_id
+            ]
+        );
+
+        pass('Reschedule notifications reach patient and doctor');
+    
+
         // Test 20
 
         await request(app)
@@ -559,6 +633,20 @@ async function main() {
         );
 
         pass('Patient can cancel own future booking');
+
+
+        await expectNotifications(
+            'APPOINTMENT',
+            appointmentId,
+            'Appointment cancelled',
+            [
+                patients[0].user_id,
+                doctor.user_id
+            ]
+        );
+
+        pass('Cancellation notifications reach patient and doctor');
+    
 
         // Test 24
 
@@ -667,6 +755,17 @@ async function main() {
 
         pass('Doctor starts appointment');
 
+
+        await expectNotifications(
+            'APPOINTMENT',
+            currentId,
+            'Appointment started',
+            [patients[0].user_id]
+        );
+
+        pass('Start notification reaches patient');
+    
+
         // Test 29
 
         const completed = await request(app)
@@ -681,6 +780,17 @@ async function main() {
         );
 
         pass('Doctor completes appointment');
+
+
+        await expectNotifications(
+            'APPOINTMENT',
+            currentId,
+            'Appointment completed',
+            [patients[0].user_id]
+        );
+
+        pass('Completion notification reaches patient');
+    
 
         // Test 30
 
@@ -715,6 +825,17 @@ async function main() {
 
         pass('Invoice automatically created');
 
+
+        await expectNotifications(
+            'INVOICE',
+            invoice.invoice_id,
+            'New invoice',
+            [patients[0].user_id]
+        );
+
+        pass('Invoice creation notification reaches patient');
+    
+
         // Test 31
 
         await request(app)
@@ -734,6 +855,24 @@ async function main() {
 
         pass('Duplicate invoice prevented');
 
+
+        await expectNotifications(
+            'INVOICE',
+            invoice.invoice_id,
+            'New invoice',
+            [patients[0].user_id]
+        );
+
+        await expectNotifications(
+            'APPOINTMENT',
+            currentId,
+            'Appointment completed',
+            [patients[0].user_id]
+        );
+
+        pass('Rejected completion does not duplicate notifications');
+    
+
         // Test 32
 
         await request(app)
@@ -748,6 +887,39 @@ async function main() {
         if (prisma) {
 
             try {
+
+                const testInvoices =
+                    await prisma.invoice.findMany({
+                        where: {
+                            appointment_id: {
+                                in: appointmentIds
+                            }
+                        },
+                        select: {
+                            invoice_id: true
+                        }
+                    });
+
+                if (mongoose.connection.readyState === 1) {
+                    await Notification.deleteMany({
+                        $or: [
+                            {
+                                type: 'APPOINTMENT',
+                                referenceId: {
+                                    $in: appointmentIds
+                                }
+                            },
+                            {
+                                type: 'INVOICE',
+                                referenceId: {
+                                    $in: testInvoices.map(
+                                        item => item.invoice_id
+                                    )
+                                }
+                            }
+                        ]
+                    });
+                }
 
                 await prisma.$transaction([
                     prisma.invoice.deleteMany({
@@ -781,15 +953,19 @@ async function main() {
 
             } finally {
 
-                await prisma.$disconnect();
+                try {
+                    await prisma.$disconnect();
+                } finally {
+                    await mongoose.disconnect();
+                }
             }
         }
     }
 
-    assert.equal(passed, 32);
+    assert.equal(passed, 40);
 
     console.log(
-        '\nAll 32 appointment API tests passed'
+        '\nAll 40 appointment API tests passed'
     );
 }
 

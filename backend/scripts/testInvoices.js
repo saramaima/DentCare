@@ -4,6 +4,35 @@ require('dotenv').config();
 const assert = require('node:assert/strict');
 const request = require('supertest');
 
+
+const mongoose = require('mongoose');
+const connectMongoDB =
+    require('../src/config/mongodb.config');
+
+const Notification =
+    require('../src/models/notification.model');
+
+async function expectNotifications(
+    type, referenceId, title, userIds
+) {
+    const rows = await Notification.find({
+        type,
+        referenceId,
+        title
+    }).lean();
+
+    assert.deepEqual(
+        rows.map(row => row.userId)
+            .sort((a, b) => a - b),
+        [...userIds].sort((a, b) => a - b)
+    );
+
+    assert.ok(
+        rows.every(row => row.isRead === false)
+    );
+}
+
+
 const getPrisma =
     require('../src/config/prisma.config');
 
@@ -35,6 +64,7 @@ async function main() {
         prisma = await getPrisma();
         await prisma.$connect();
 
+        await connectMongoDB();
         const app = createApp({ prisma });
 
         const admin = await prisma.user.findFirst({
@@ -514,6 +544,17 @@ async function main() {
 
         pass('Payment recorded successfully');
 
+
+        await expectNotifications(
+            'INVOICE',
+            invoiceId,
+            'Invoice paid',
+            [patients[0].user_id]
+        );
+
+        pass('Payment notification reaches patient');
+    
+
         // Test 25
 
         await patch(
@@ -523,6 +564,17 @@ async function main() {
         ).expect(409);
 
         pass('Duplicate payment rejected');
+
+
+        await expectNotifications(
+            'INVOICE',
+            invoiceId,
+            'Invoice paid',
+            [patients[0].user_id]
+        );
+
+        pass('Rejected payment does not duplicate notification');
+    
 
         // Test 26
 
@@ -589,6 +641,17 @@ async function main() {
         );
 
         pass('Concurrent duplicate payment prevented');
+
+
+        await expectNotifications(
+            'INVOICE',
+            otherInvoice.invoice_id,
+            'Invoice paid',
+            [patients[1].user_id]
+        );
+
+        pass('Concurrent payment creates exactly one notification');
+    
 
         // Test 30
 
@@ -685,6 +748,39 @@ async function main() {
 
             try {
 
+                const testInvoices =
+                    await prisma.invoice.findMany({
+                        where: {
+                            appointment_id: {
+                                in: appointmentIds
+                            }
+                        },
+                        select: {
+                            invoice_id: true
+                        }
+                    });
+
+                if (mongoose.connection.readyState === 1) {
+                    await Notification.deleteMany({
+                        $or: [
+                            {
+                                type: 'APPOINTMENT',
+                                referenceId: {
+                                    $in: appointmentIds
+                                }
+                            },
+                            {
+                                type: 'INVOICE',
+                                referenceId: {
+                                    $in: testInvoices.map(
+                                        item => item.invoice_id
+                                    )
+                                }
+                            }
+                        ]
+                    });
+                }
+
                 await prisma.$transaction([
 
                     prisma.invoice.deleteMany({
@@ -710,15 +806,19 @@ async function main() {
 
             } finally {
 
-                await prisma.$disconnect();
+                try {
+                    await prisma.$disconnect();
+                } finally {
+                    await mongoose.disconnect();
+                }
             }
         }
     }
 
-    assert.equal(passed, 32);
+    assert.equal(passed, 35);
 
     console.log(
-        '\nAll 32 invoice API tests passed'
+        '\nAll 35 invoice API tests passed'
     );
 }
 

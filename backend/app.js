@@ -1,6 +1,25 @@
 
 const express = require('express');
 
+const NotificationEventRepository =
+    require('./src/repositories/notificationEvent.repository');
+
+const NotificationEventService =
+    require('./src/services/notificationEvent.service');
+const Notification =
+    require('./src/models/notification.model');
+
+const NotificationRepository =
+    require('./src/repositories/notification.repository');
+
+const NotificationService =
+    require('./src/services/notification.service');
+
+const NotificationController =
+    require('./src/controllers/notification.controller');
+
+const createNotificationRouter =
+    require('./src/routes/notification.routes');
 const SettingsRepository =
     require('./src/repositories/settings.repository');
 
@@ -269,6 +288,33 @@ const createApp = ({
     const scheduleController =
         new ScheduleController(scheduleService);
 
+   // Notifications Module
+
+const notificationRepository =
+    new NotificationRepository(
+        Notification
+    );
+
+const notificationService =
+    new NotificationService(
+        notificationRepository
+    );
+
+const notificationController =
+    new NotificationController(
+        notificationService
+    );
+
+// Notification Events
+
+const notificationEventRepository =
+    new NotificationEventRepository(prisma);
+
+const notificationEventService =
+    new NotificationEventService(
+        notificationEventRepository,
+        notificationService
+    );
 
      // Appointments Module
 
@@ -277,7 +323,8 @@ const appointmentRepository =
 
 const appointmentService =
     new AppointmentService(
-        appointmentRepository
+        appointmentRepository,
+        notificationEventService
     );
 
 const appointmentController =
@@ -291,7 +338,10 @@ const invoiceRepository =
     new InvoiceRepository(prisma);
 
 const invoiceService =
-    new InvoiceService(invoiceRepository);
+    new InvoiceService(
+        invoiceRepository,
+        notificationEventService
+    );
 
 const invoiceController =
     new InvoiceController(invoiceService);  
@@ -327,6 +377,7 @@ const settingsController =
         settingsService
     );
 
+ 
 
     // API Routes
     app.use(
@@ -399,6 +450,14 @@ app.use(
     '/api/settings',
     createSettingsRouter(
         settingsController,
+        activeAccount
+    )
+);
+
+app.use(
+    '/api/notifications',
+    createNotificationRouter(
+        notificationController,
         activeAccount
     )
 );

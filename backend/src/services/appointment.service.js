@@ -7,11 +7,18 @@ const {
 
 class AppointmentService {
 
-    constructor(appointmentRepository) {
+    
+    constructor(
+    appointmentRepository,
+    notificationEventService = null
+) {
 
-        this.appointmentRepository =
-            appointmentRepository;
-    }
+    this.appointmentRepository =
+        appointmentRepository;
+
+    this.notificationEventService =
+        notificationEventService;
+}
 
     async getAppointments(query, user) {
 
@@ -163,41 +170,68 @@ class AppointmentService {
             );
         }
 
-        return this.appointmentRepository.create({
+        const appointment =
+    await this.appointmentRepository.create({
 
-            patientId,
+        patientId,
 
-            doctorId: data.doctorId,
+        doctorId: data.doctorId,
 
-            serviceId: data.serviceId,
+        serviceId: data.serviceId,
 
-            startAt: data.startAt,
+        startAt: data.startAt,
 
-            notes: data.notes
-        });
+        notes: data.notes
+    });
+
+if (this.notificationEventService) {
+
+    await this.notificationEventService
+        .appointmentChanged(
+            appointment.appointment_id,
+            'CREATED'
+        );
+}
+
+return appointment;
     }
 
-    async rescheduleAppointment(
-        appointmentId,
-        startAt,
-        user
+    
+async rescheduleAppointment(
+    appointmentId,
+    startAt,
+    user
+) {
+
+    if (
+        !['ADMIN', 'PATIENT'].includes(user.role)
     ) {
 
-        if (
-            !['ADMIN', 'PATIENT'].includes(user.role)
-        ) {
-            throw new AppError(
-                'Access denied',
-                403
-            );
-        }
+        throw new AppError(
+            'Access denied',
+            403
+        );
+    }
 
-        return this.appointmentRepository.reschedule(
+    const appointment =
+        await this.appointmentRepository.reschedule(
             appointmentId,
             startAt,
             user
         );
+
+    if (this.notificationEventService) {
+
+        await this.notificationEventService
+            .appointmentChanged(
+                appointmentId,
+                'RESCHEDULED'
+            );
     }
+
+    return appointment;
+}
+
 
     validateStatusTransition(
         appointment,
@@ -307,13 +341,15 @@ class AppointmentService {
         }
     }
 
-    async updateAppointmentStatus(
-        appointmentId,
-        status,
-        user
-    ) {
+    
+async updateAppointmentStatus(
+    appointmentId,
+    status,
+    user
+) {
 
-        return this.appointmentRepository
+    const appointment =
+        await this.appointmentRepository
             .updateStatus(
 
                 appointmentId,
@@ -329,7 +365,19 @@ class AppointmentService {
                         currentUser
                     )
             );
+
+    if (this.notificationEventService) {
+
+        await this.notificationEventService
+            .appointmentChanged(
+                appointmentId,
+                status
+            );
     }
+
+    return appointment;
+}
+
 }
 
 module.exports = AppointmentService;
