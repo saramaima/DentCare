@@ -102,7 +102,7 @@ async function main() {
         assert.ok(assignment);
 
         const auth = (userId, role) =>
-            `Bearer ${generateToken({
+            `Bearer ${generateToken({ tokenVersion: 0,
                 userId,
                 role
             })}`;

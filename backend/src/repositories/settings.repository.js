@@ -108,22 +108,24 @@ class SettingsRepository {
     }
 
     async updatePassword(
-        userId,
-        oldHash,
-        newHash
-    ) {
-
-        return this.prisma.user.updateMany({
-            where: {
-                user_id: userId,
-                password_hash: oldHash,
-                is_active: true
-            },
-            data: {
-                password_hash: newHash
+    userId,
+    oldHash,
+    newHash
+) {
+    return this.prisma.user.updateMany({
+        where: {
+            user_id: userId,
+            password_hash: oldHash,
+            is_active: true
+        },
+        data: {
+            password_hash: newHash,
+            token_version: {
+                increment: 1
             }
-        });
-    }
+        }
+    });
+}
 }
 
 module.exports = SettingsRepository;

@@ -1,9 +1,6 @@
 
 const express = require('express');
 
-const { rateLimit } =
-    require('express-rate-limit');
-
 const authenticate =
     require('../middleware/auth.middleware');
 
@@ -13,6 +10,12 @@ const authorize =
 const validate =
     require('../middleware/validation.middleware');
 
+const LoginRateLimit =
+    require('../models/loginRateLimit.model');
+
+const LoginRateLimitRepository =
+    require('../repositories/loginRateLimit.repository');
+
 const {
     profileValidator,
     preferencesValidator,
@@ -21,27 +24,37 @@ const {
 
 const createSettingsRouter = (
     settingsController,
-    activeAccount
+    activeAccount,
+    rateLimitRepository =
+        new LoginRateLimitRepository(LoginRateLimit)
 ) => {
 
     const router = express.Router();
 
-    const passwordLimiter = rateLimit({
-        windowMs: 15 * 60 * 1000,
-        limit: 5,
+    const passwordLimiter = async (
+        req, res, next
+    ) => {
+        try {
+            const reservation =
+                await rateLimitRepository
+                    .reservePasswordChangeAttempt(
+                        req.user.userId
+                    );
 
-        keyGenerator: req =>
-            String(req.user.userId),
+            if (!reservation) {
+                return res.status(429).json({
+                    success: false,
+                    message:
+                        'Too many password change attempts'
+                });
+            }
 
-        standardHeaders: 'draft-8',
-        legacyHeaders: false,
+            return next();
 
-        message: {
-            success: false,
-            message:
-                'Too many password change attempts'
+        } catch (error) {
+            return next(error);
         }
-    });
+    };
 
     router.use(authenticate);
     router.use(activeAccount);

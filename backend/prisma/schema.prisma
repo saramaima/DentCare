@@ -50,6 +50,7 @@ model User {
   phone         String   @db.VarChar(20)
   role          Role
   is_active     Boolean  @default(true)
+  token_version Int      @default(0)
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 

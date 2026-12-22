@@ -117,7 +117,7 @@ async function main() {
         const service = assignment.service;
 
         const auth = (userId, role) =>
-            `Bearer ${generateToken({
+            `Bearer ${generateToken({ tokenVersion: 0,
                 userId,
                 role
             })}`;

@@ -31,6 +31,7 @@ const main = async () => {
 
         await repository.create({
             userId: 1,
+            tokenVersion: 0,
             challengeId,
             otpHash: hashOTP(otp, challengeId),
             purpose: 'LOGIN',

@@ -1,10 +1,6 @@
-
 const createActiveAccountMiddleware = (userRepository) => {
-
     return async (req, res, next) => {
-
         try {
-
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
@@ -27,10 +23,19 @@ const createActiveAccountMiddleware = (userRepository) => {
                 });
             }
 
+            if (
+                user.token_version !== req.user.tokenVersion
+            ) {
+                return res.status(401).json({
+                    success: false,
+                    message: 'Session expired. Please log in again.'
+                });
+            }
+
             return next();
 
         } catch (error) {
-            next(error);
+            return next(error);
         }
     };
 };

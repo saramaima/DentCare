@@ -257,6 +257,11 @@ const main = async () => {
         assert.equal(decoded.role, 'PATIENT');
 
         assert.equal(
+            decoded.tokenVersion,
+            testUser.token_version
+        );
+
+        assert.equal(
             verified.body.data.user.password_hash,
             undefined
         );
@@ -400,8 +405,174 @@ const main = async () => {
             'PASS: Expired password attempt window reset'
         );
 
+        
+// Prepare application for security tests
+
+        const securityApp = createApp({
+            prisma,
+            emailProvider
+        });
+
+        const newPassword =
+            'AuthNewPassword2026!';
+
+        const allowOtpRequest = async () => {
+            await OtpRateLimit.updateOne(
+                {
+                    userId: testUser.user_id,
+                    purpose: 'LOGIN'
+                },
+                {
+                    $set: {
+                        lastRequestedAt: new Date(
+                            Date.now() - 61000
+                        )
+                    }
+                }
+            );
+        };
+
+        await allowOtpRequest();
+
+        // Test 17: Create pending OTP
+
+        const pendingLogin =
+            await request(securityApp)
+                .post('/api/auth/login')
+                .send({ email, password })
+                .expect(200);
+
+        const pendingChallengeId =
+            pendingLogin.body.data.challengeId;
+
+        const pendingOtpMatch = sentEmails[
+            sentEmails.length - 1
+        ].text.match(/\b\d{6}\b/);
+
+        assert.ok(pendingOtpMatch);
+        assert.ok(pendingChallengeId);
+
+        const pendingOtp = pendingOtpMatch[0];
+
+        console.log('PASS: Pending OTP created');
+
+        // Test 18: Change password
+
+        await request(securityApp)
+            .patch('/api/settings/password')
+            .set(
+                'Authorization',
+                'Bearer ' + token
+            )
+            .send({
+                currentPassword: password,
+                newPassword,
+                confirmPassword: newPassword
+            })
+            .expect(200);
+
         console.log(
-            '\nAll 16 authentication API tests passed'
+            'PASS: Password changed through Settings API'
+        );
+
+        // Test 19: Reject old JWT
+
+        await request(securityApp)
+            .get('/api/settings/profile')
+            .set(
+                'Authorization',
+                'Bearer ' + token
+            )
+            .expect(401);
+
+        console.log(
+            'PASS: Old JWT rejected after password change'
+        );
+
+        // Test 20: Reject pending OTP
+
+        await request(securityApp)
+            .post('/api/auth/verify-otp')
+            .send({
+                challengeId: pendingChallengeId,
+                otp: pendingOtp
+            })
+            .expect(401);
+
+        console.log(
+            'PASS: Old OTP rejected after password change'
+        );
+
+        // Test 21: Reject old password
+
+        await request(securityApp)
+            .post('/api/auth/login')
+            .send({ email, password })
+            .expect(401);
+
+        console.log(
+            'PASS: Old password rejected'
+        );
+
+        // Test 22: Login with new password
+
+        await allowOtpRequest();
+
+        const freshLogin =
+            await request(securityApp)
+                .post('/api/auth/login')
+                .send({
+                    email,
+                    password: newPassword
+                })
+                .expect(200);
+
+        const freshOtpMatch = sentEmails[
+            sentEmails.length - 1
+        ].text.match(/\b\d{6}\b/);
+
+        assert.ok(freshOtpMatch);
+
+        const freshVerification =
+            await request(securityApp)
+                .post('/api/auth/verify-otp')
+                .send({
+                    challengeId:
+                        freshLogin.body.data.challengeId,
+                    otp: freshOtpMatch[0]
+                })
+                .expect(200);
+
+        const freshToken =
+            freshVerification.body.data.token;
+
+        assert.ok(freshToken);
+
+        assert.equal(
+            verifyToken(freshToken).tokenVersion,
+            testUser.token_version + 1
+        );
+
+        console.log(
+            'PASS: New password and OTP login successful'
+        );
+
+        // Test 23: Fresh JWT grants access
+
+        await request(securityApp)
+            .get('/api/settings/profile')
+            .set(
+                'Authorization',
+                'Bearer ' + freshToken
+            )
+            .expect(200);
+
+        console.log(
+            'PASS: Fresh JWT grants authenticated access'
+        );
+
+        console.log(
+            '\nAll 23 authentication API tests passed'
         );
 
     } finally {

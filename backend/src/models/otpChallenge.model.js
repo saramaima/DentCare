@@ -10,6 +10,12 @@ const otpChallengeSchema = new mongoose.Schema(
             validate: Number.isInteger
         },
 
+        tokenVersion: {
+    type: Number,
+    required: true,
+    min: 0,
+    validate: Number.isSafeInteger
+},
         challengeId: {
             type: String,
             required: true,

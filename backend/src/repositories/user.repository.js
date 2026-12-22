@@ -15,23 +15,23 @@ class UserRepository {
     }
 
     async findById(userId) {
-
-        return this.prisma.user.findUnique({
-            where: {
-                user_id: userId
-            },
-            select: {
-                user_id: true,
-                full_name: true,
-                email: true,
-                phone: true,
-                role: true,
-                is_active: true,
-                created_at: true,
-                updated_at: true
-            }
-        });
-    }
+    return this.prisma.user.findUnique({
+        where: {
+            user_id: userId
+        },
+        select: {
+            user_id: true,
+            full_name: true,
+            email: true,
+            phone: true,
+            role: true,
+            is_active: true,
+            token_version: true,
+            created_at: true,
+            updated_at: true
+        }
+    });
+}
 
     async emailExists(email) {
 

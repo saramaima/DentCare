@@ -1,4 +1,6 @@
+
 const crypto = require('node:crypto');
+
 const {
     hashPassword,
     comparePassword
@@ -9,27 +11,31 @@ const { generateToken } = require('../utils/jwt.utils');
 const AppError = require('../utils/appError');
 
 class AuthService {
+
     constructor(
-    userRepository,
-    userPreferenceRepository,
-    otpService,
-    emailService,
-    loginRateLimitRepository
-) {
-    this.userRepository = userRepository;
-    this.userPreferenceRepository =
-        userPreferenceRepository;
+        userRepository,
+        userPreferenceRepository,
+        otpService,
+        emailService,
+        loginRateLimitRepository
+    ) {
+        this.userRepository = userRepository;
 
-    this.otpService = otpService;
-    this.emailService = emailService;
+        this.userPreferenceRepository =
+            userPreferenceRepository;
 
-    this.loginRateLimitRepository =
-        loginRateLimitRepository;
+        this.otpService = otpService;
 
-    this.dummyPasswordHash = null;
-}
+        this.emailService = emailService;
+
+        this.loginRateLimitRepository =
+            loginRateLimitRepository;
+
+        this.dummyPasswordHash = null;
+    }
 
     async registerPatient(data) {
+
         const email = data.email.trim().toLowerCase();
 
         const emailExists =
@@ -46,6 +52,7 @@ class AuthService {
             await hashPassword(data.password);
 
         try {
+
             const user =
                 await this.userRepository.createPatient({
                     fullName: data.fullName,
@@ -58,10 +65,13 @@ class AuthService {
                 });
 
             try {
+
                 await this.userPreferenceRepository.ensureForUser(
                     user.user_id
                 );
+
             } catch (error) {
+
                 console.warn(
                     'Failed to initialize preferences for user:',
                     user.user_id
@@ -74,6 +84,7 @@ class AuthService {
             };
 
         } catch (error) {
+
             if (error.code === 'P2002') {
                 throw new AppError(
                     'Email already exists',
@@ -85,65 +96,67 @@ class AuthService {
         }
     }
 
-     
-async verifyCredentials(email, password) {
-    const reservation =
-        await this.loginRateLimitRepository.reserveAttempt(
-            email
+    async verifyCredentials(email, password) {
+
+        const reservation =
+            await this.loginRateLimitRepository.reserveAttempt(
+                email
+            );
+
+        if (!reservation) {
+            throw new AppError(
+                'Too many login attempts. Please try again later.',
+                429
+            );
+        }
+
+        const user =
+            await this.userRepository.findByEmail(email);
+
+        // Dummy hash for unknown accounts
+        if (!this.dummyPasswordHash) {
+
+            this.dummyPasswordHash = hashPassword(
+                crypto.randomBytes(32).toString('hex')
+            );
+        }
+
+        const dummyHash = await this.dummyPasswordHash;
+
+        const passwordHash =
+            user ? user.password_hash : dummyHash;
+
+        const passwordValid = await comparePassword(
+            password,
+            passwordHash
         );
 
-    if (!reservation) {
-        throw new AppError(
-            'Too many login attempts. Please try again later.',
-            429
+        if (
+            !user ||
+            !user.is_active ||
+            !passwordValid
+        ) {
+            throw new AppError(
+                'Invalid email or password',
+                401
+            );
+        }
+
+        await this.loginRateLimitRepository.resetAttempts(
+            reservation
         );
+
+        return {
+            userId: user.user_id,
+            fullName: user.full_name,
+            email: user.email,
+            role: user.role,
+            tokenVersion: user.token_version
+        };
     }
-
-    const user =
-        await this.userRepository.findByEmail(email);
-
-    // Dummy hash for unknown accounts
-    if (!this.dummyPasswordHash) {
-        this.dummyPasswordHash = hashPassword(
-            crypto.randomBytes(32).toString('hex')
-        );
-    }
-
-    const dummyHash = await this.dummyPasswordHash;
-
-    const passwordHash =
-        user ? user.password_hash : dummyHash;
-
-    const passwordValid = await comparePassword(
-        password,
-        passwordHash
-    );
-
-    if (
-        !user ||
-        !user.is_active ||
-        !passwordValid
-    ) {
-        throw new AppError(
-            'Invalid email or password',
-            401
-        );
-    }
-
-    await this.loginRateLimitRepository.resetAttempts(
-        reservation
-    );
-
-    return {
-        userId: user.user_id,
-        fullName: user.full_name,
-        email: user.email,
-        role: user.role
-    };
-}
-
 
     async login(email, password) {
+
         const user = await this.verifyCredentials(
             email,
             password
@@ -152,16 +165,19 @@ async verifyCredentials(email, password) {
         const challenge =
             await this.otpService.createChallenge(
                 user.userId,
-                'LOGIN'
+                'LOGIN',
+                user.tokenVersion
             );
 
         try {
+
             await this.emailService.sendLoginOTP(
                 user.email,
                 challenge.otp
             );
 
         } catch (error) {
+
             await this.otpService.invalidateChallenge(
                 challenge.challengeId
             );
@@ -181,6 +197,7 @@ async verifyCredentials(email, password) {
     }
 
     async verifyLoginOTP(challengeId, otp) {
+
         const verification =
             await this.otpService.verifyChallenge(
                 challengeId,
@@ -193,16 +210,21 @@ async verifyCredentials(email, password) {
                 verification.userId
             );
 
-        if (!user || !user.is_active) {
+        if (
+            !user ||
+            !user.is_active ||
+            user.token_version !== verification.tokenVersion
+        ) {
             throw new AppError(
-                'Account is unavailable',
+                'Account changed. Please log in again.',
                 401
             );
         }
 
         const token = generateToken({
             userId: user.user_id,
-            role: user.role
+            role: user.role,
+            tokenVersion: user.token_version
         });
 
         return {

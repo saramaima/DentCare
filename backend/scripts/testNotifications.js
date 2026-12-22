@@ -61,7 +61,7 @@ async function createTestUser(role) {
     return {
         ...user,
 
-        token: generateToken({
+        token: generateToken({ tokenVersion: 0,
             userId: user.user_id,
             role: user.role
         })

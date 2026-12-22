@@ -153,7 +153,7 @@ const main = async () => {
         assert.ok(doctor);
 
         const authHeader = (userId, role) =>
-            `Bearer ${generateToken({
+            `Bearer ${generateToken({ tokenVersion: 0,
                 userId,
                 role
             })}`;
@@ -444,6 +444,48 @@ const main = async () => {
 
         pass('Patient activated');
 
+        // Verify token version after reactivation
+
+        const reactivatedPatient =
+            await prisma.user.findUnique({
+                where: { user_id: userId }
+            });
+
+        assert.equal(
+            reactivatedPatient.token_version,
+            savedUser.token_version + 2
+        );
+
+        pass('Patient token version incremented');
+
+        // Old token must remain invalid
+
+        await request(app)
+            .get('/api/patients/me')
+            .set('Authorization', patientAuth)
+            .expect(401);
+
+        pass('Old patient JWT rejected after reactivation');
+
+        // Fresh token must work
+
+        const freshPatientToken = generateToken({
+            userId,
+            role: 'PATIENT',
+            tokenVersion: reactivatedPatient.token_version
+        });
+
+        await request(app)
+            .get('/api/patients/me')
+            .set(
+                'Authorization',
+                'Bearer ' + freshPatientToken
+            )
+            .expect(200);
+
+        pass('Fresh patient JWT accepted');
+
+
         // Test 21
         const filtered = await request(app)
             .get('/api/patients')
@@ -654,10 +696,10 @@ const main = async () => {
         throw testError;
     }
 
-    assert.equal(passed, 26);
+    assert.equal(passed, 29);
 
     console.log(
-        '\nAll 26 patient API tests passed'
+        '\nAll 29 patient API tests passed'
     );
 };
 

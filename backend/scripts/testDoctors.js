@@ -121,12 +121,12 @@ const main = async () => {
         assert.ok(admin);
         assert.ok(patient);
 
-        const adminToken = generateToken({
+        const adminToken = generateToken({ tokenVersion: admin.token_version,
             userId: admin.user_id,
             role: 'ADMIN'
         });
 
-        const patientToken = generateToken({
+        const patientToken = generateToken({ tokenVersion: patient.token_version,
             userId: patient.user_id,
             role: 'PATIENT'
         });
@@ -305,7 +305,7 @@ const main = async () => {
         console.log('PASS: Patient update forbidden');
 
         // Test 12: Doctor token
-        const doctorToken = generateToken({
+        const doctorToken = generateToken({ tokenVersion: savedUser.token_version,
             userId,
             role: 'DOCTOR'
         });
@@ -362,6 +362,47 @@ const main = async () => {
         );
 
         console.log('PASS: Doctor activated');
+
+        const reactivatedUser =
+            await prisma.user.findUnique({
+                where: { user_id: userId }
+            });
+
+        assert.equal(
+            reactivatedUser.token_version,
+            savedUser.token_version + 2
+        );
+
+        console.log(
+            'PASS: Doctor token version incremented'
+        );
+
+        await request(app)
+            .get('/api/doctors')
+            .set('Authorization', doctorAuth)
+            .expect(401);
+
+        console.log(
+            'PASS: Old doctor JWT rejected after reactivation'
+        );
+
+        const freshDoctorToken = generateToken({
+            userId,
+            role: 'DOCTOR',
+            tokenVersion: reactivatedUser.token_version
+        });
+
+        await request(app)
+            .get('/api/doctors')
+            .set(
+                'Authorization',
+                'Bearer ' + freshDoctorToken
+            )
+            .expect(200);
+
+        console.log(
+            'PASS: Fresh doctor JWT accepted'
+        );
 
         // Test 17: Invalid doctor ID
         await request(app)
@@ -493,7 +534,7 @@ try {
 }
 
 console.log(
-    '\nAll 21 doctor API tests passed'
+    '\nAll 24 doctor API tests passed'
 );
 
 

@@ -15,9 +15,30 @@ class LoginRateLimitRepository {
             .digest('hex');
     }
 
-    async reserveAttempt(email) {
-        const accountKey = this.getAccountKey(email);
+    getPasswordChangeKey(userId) {
+        return crypto
+            .createHash('sha256')
+            .update(`password-change:${userId}`)
+            .digest('hex');
+    }
 
+    async reserveAttempt(email) {
+        return this.reserveByKey(
+            this.getAccountKey(email)
+        );
+    }
+
+    async reservePasswordChangeAttempt(userId) {
+        if (!Number.isSafeInteger(userId) || userId < 1) {
+            throw new Error('Invalid user ID');
+        }
+
+        return this.reserveByKey(
+            this.getPasswordChangeKey(userId)
+        );
+    }
+
+    async reserveByKey(accountKey) {
         try {
             await this.model.updateOne(
                 { accountKey },

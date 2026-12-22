@@ -80,7 +80,7 @@ const main = async () => {
         const doctorId = doctors[0].doctor_id;
 
         const authHeader = (userId, role) =>
-            `Bearer ${generateToken({
+            `Bearer ${generateToken({ tokenVersion: 0,
                 userId,
                 role
             })}`;

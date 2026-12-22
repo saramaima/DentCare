@@ -1,4 +1,3 @@
-
 const jwt = require('jsonwebtoken');
 
 const getSecret = () => {
@@ -12,10 +11,18 @@ const getSecret = () => {
 };
 
 const generateToken = (user) => {
+    if (
+        !Number.isSafeInteger(user.tokenVersion) ||
+        user.tokenVersion < 0
+    ) {
+        throw new Error('Invalid token version');
+    }
+
     return jwt.sign(
         {
             userId: user.userId,
-            role: user.role
+            role: user.role,
+            tokenVersion: user.tokenVersion
         },
         getSecret(),
         {

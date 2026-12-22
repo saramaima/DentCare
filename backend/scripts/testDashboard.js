@@ -63,7 +63,7 @@ async function main() {
         assert.ok(patient);
 
         const auth = (userId, role) =>
-            `Bearer ${generateToken({
+            `Bearer ${generateToken({ tokenVersion: 0,
                 userId,
                 role
             })}`;

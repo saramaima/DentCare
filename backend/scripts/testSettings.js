@@ -71,7 +71,7 @@ async function createTestUser(role) {
 
         ...user,
 
-        token: generateToken({
+        token: generateToken({ tokenVersion: user.token_version,
 
             userId: user.user_id,
 
@@ -619,31 +619,81 @@ async function runTests() {
 
         pass('New password securely hashed in MySQL');
 
-        // 25. Password rate limiting
+        // 25. Token version incremented
+
+        assert.equal(
+            passwordUser.token_version,
+            patient.token_version + 1
+        );
+
+        pass('Token version incremented after password change');
+
+        // 26. Old JWT rejected
 
         await api
-
-            .patch(`${base}/password`)
-
+            .get(base + '/profile')
             .set(
                 'Authorization',
-                `Bearer ${patient.token}`
+                'Bearer ' + patient.token
             )
+            .expect(401);
 
+        pass('Old JWT rejected after password change');
+
+        const freshToken = generateToken({
+            userId: passwordUser.user_id,
+            role: passwordUser.role,
+            tokenVersion: passwordUser.token_version
+        });
+
+        // 27. Fresh JWT accepted
+
+        await api
+            .get(base + '/profile')
+            .set(
+                'Authorization',
+                'Bearer ' + freshToken
+            )
+            .expect(200);
+
+        pass('Fresh JWT accepted after password change');
+
+        // 28. Incorrect version rejected
+
+        const invalidVersionToken = generateToken({
+            userId: passwordUser.user_id,
+            role: passwordUser.role,
+            tokenVersion: passwordUser.token_version + 1
+        });
+
+        await api
+            .get(base + '/profile')
+            .set(
+                'Authorization',
+                'Bearer ' + invalidVersionToken
+            )
+            .expect(401);
+
+        pass('Incorrect token version rejected');
+
+        // 29. Password rate limiting
+
+        await api
+            .patch(base + '/password')
+            .set(
+                'Authorization',
+                'Bearer ' + freshToken
+            )
             .send({
-
                 currentPassword: newPassword,
-
                 newPassword: 'AnotherPassword123!',
-
                 confirmPassword: 'AnotherPassword123!'
             })
-
             .expect(429);
 
         pass('Password change rate limit enforced');
 
-        // 26. Inactive account protection
+        // 30. Inactive account protection
 
         await prisma.user.update({
 

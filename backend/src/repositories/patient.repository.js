@@ -297,8 +297,11 @@ class PatientRepository {
                 data: {
                     user: {
                         update: {
-                            is_active: isActive
-                        }
+    is_active: isActive,
+    token_version: {
+        increment: 1
+    }
+}
                     }
                 },
                 select: patientSelect

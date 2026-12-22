@@ -1,4 +1,3 @@
-
 const { verifyToken } = require('../utils/jwt.utils');
 
 const authenticate = (req, res, next) => {
@@ -17,7 +16,10 @@ const authenticate = (req, res, next) => {
         const decoded = verifyToken(token);
 
         if (
-            !decoded.userId ||
+            !Number.isSafeInteger(decoded.userId) ||
+            decoded.userId <= 0 ||
+            !Number.isSafeInteger(decoded.tokenVersion) ||
+            decoded.tokenVersion < 0 ||
             !['ADMIN', 'DOCTOR', 'PATIENT'].includes(decoded.role)
         ) {
             return res.status(401).json({
@@ -28,7 +30,8 @@ const authenticate = (req, res, next) => {
 
         req.user = {
             userId: decoded.userId,
-            role: decoded.role
+            role: decoded.role,
+            tokenVersion: decoded.tokenVersion
         };
 
         return next();

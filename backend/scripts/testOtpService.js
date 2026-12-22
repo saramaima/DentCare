@@ -71,7 +71,7 @@ const main = async () => {
 
         // Test 1: Generate OTP
         const challenge =
-            await service.createChallenge(userId, purpose);
+            await service.createChallenge(userId, purpose, 0);
 
         assert.match(challenge.otp, /^\d{6}$/);
         assert.ok(challenge.challengeId);
@@ -81,7 +81,7 @@ const main = async () => {
 
         // Test 2: Cooldown
         await assert.rejects(
-            () => service.createChallenge(userId, purpose),
+            () => service.createChallenge(userId, purpose, 0),
             { statusCode: 429 }
         );
 
@@ -113,6 +113,7 @@ const main = async () => {
 
         assert.equal(result.verified, true);
         assert.equal(result.userId, userId);
+        assert.equal(result.tokenVersion, 0);
 
         console.log('PASS: Correct OTP verified');
 
@@ -131,7 +132,7 @@ const main = async () => {
         await reset();
 
         const second =
-            await service.createChallenge(userId, purpose);
+            await service.createChallenge(userId, purpose, 0);
 
         for (let i = 0; i < 5; i++) {
             await assert.rejects(
@@ -164,7 +165,7 @@ const main = async () => {
         await reset();
 
         const third =
-            await service.createChallenge(userId, purpose);
+            await service.createChallenge(userId, purpose, 0);
 
         await OtpChallenge.updateOne(
             { challengeId: third.challengeId },
@@ -191,7 +192,7 @@ const main = async () => {
         const requests = await Promise.allSettled(
             Array.from(
                 { length: 5 },
-                () => service.createChallenge(userId, purpose)
+                () => service.createChallenge(userId, purpose, 0)
             )
         );
 
@@ -256,7 +257,7 @@ const main = async () => {
 
         for (let i = 0; i < 5; i++) {
             const current =
-                await service.createChallenge(userId, purpose);
+                await service.createChallenge(userId, purpose, 0);
 
             if (previous) {
                 const old =
@@ -273,7 +274,7 @@ const main = async () => {
         }
 
         await assert.rejects(
-            () => service.createChallenge(userId, purpose),
+            () => service.createChallenge(userId, purpose, 0),
             { statusCode: 429 }
         );
 
@@ -284,7 +285,7 @@ const main = async () => {
 
         for (let round = 0; round < 2; round++) {
             const current =
-                await service.createChallenge(userId, purpose);
+                await service.createChallenge(userId, purpose, 0);
 
             for (let i = 0; i < 5; i++) {
                 await assert.rejects(
@@ -304,7 +305,7 @@ const main = async () => {
         assert.equal(limits.failedAttempts, 10);
 
         await assert.rejects(
-            () => service.createChallenge(userId, purpose),
+            () => service.createChallenge(userId, purpose, 0),
             { statusCode: 429 }
         );
 

@@ -20,7 +20,21 @@ class OtpService {
         this.maxAttempts = 5;
     }
 
-    async createChallenge(userId, purpose = 'LOGIN') {
+    async createChallenge(
+        userId,
+        purpose = 'LOGIN',
+        tokenVersion
+    ) {
+        if (
+            !Number.isSafeInteger(tokenVersion) ||
+            tokenVersion < 0
+        ) {
+            throw new AppError(
+                'Invalid account version',
+                400
+            );
+        }
+
         await this.otpRateLimitRepository.ensureRecord(
             userId,
             purpose
@@ -60,6 +74,7 @@ class OtpService {
                 await this.otpChallengeRepository.create(
                     {
                         userId,
+                        tokenVersion,
                         challengeId,
                         otpHash: hashOTP(otp, challengeId),
                         purpose,
@@ -79,7 +94,11 @@ class OtpService {
         );
     }
 
-    async verifyChallenge(challengeId, otp, purpose = 'LOGIN') {
+    async verifyChallenge(
+        challengeId,
+        otp,
+        purpose = 'LOGIN'
+    ) {
         const challenge =
             await this.otpChallengeRepository.findByChallengeId(
                 challengeId
@@ -87,6 +106,8 @@ class OtpService {
 
         if (
             !challenge ||
+            !Number.isSafeInteger(challenge.tokenVersion) ||
+            challenge.tokenVersion < 0 ||
             challenge.purpose !== purpose ||
             challenge.isInvalidated ||
             challenge.consumedAt ||
@@ -140,16 +161,16 @@ class OtpService {
 
         return {
             userId: consumed.userId,
+            tokenVersion: consumed.tokenVersion,
             verified: true
         };
     }
 
-
     async invalidateChallenge(challengeId) {
-    return this.otpChallengeRepository.invalidateChallenge(
-        challengeId
-    );
-}
+        return this.otpChallengeRepository.invalidateChallenge(
+            challengeId
+        );
+    }
 }
 
 module.exports = OtpService;
