@@ -1,7 +1,8 @@
-
 require('dotenv').config();
+
 const LoginRateLimit =
     require('./src/models/loginRateLimit.model');
+
 const connectMongoDB =
     require('./src/config/mongodb.config');
 
@@ -14,12 +15,24 @@ const OtpChallenge =
 const OtpRateLimit =
     require('./src/models/otpRateLimit.model');
 
+const GmailProvider =
+    require('./src/providers/gmail.provider');
+
 const createApp = require('./app');
 
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
     try {
+
+        // Initialize Gmail Provider
+        const emailProvider = new GmailProvider({
+            clientId: process.env.GOOGLE_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+            refreshToken: process.env.GOOGLE_REFRESH_TOKEN
+        });
+
+        console.log('Gmail provider initialized');
 
         // Connect to SQL
         const prisma = await getPrisma();
@@ -31,12 +44,16 @@ const startServer = async () => {
         // Connect to MongoDB
         await connectMongoDB();
 
-        // Ensure OTP indexes are ready
+        // Ensure security indexes are ready
         await OtpChallenge.createIndexes();
         await OtpRateLimit.createIndexes();
         await LoginRateLimit.createIndexes();
+
         // Create Express application
-        const app = createApp({ prisma });
+        const app = createApp({
+            prisma,
+            emailProvider
+        });
 
         // Start listening
         app.listen(PORT, () => {
