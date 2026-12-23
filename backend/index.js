@@ -17,7 +17,8 @@ const OtpRateLimit =
 
 const GmailProvider =
     require('./src/providers/gmail.provider');
-
+const CalendarProvider =
+    require('./src/providers/calendar.provider');
 const createApp = require('./app');
 
 const PORT = process.env.PORT || 5000;
@@ -33,6 +34,13 @@ const startServer = async () => {
         });
 
         console.log('Gmail provider initialized');
+        const calendarProvider = new CalendarProvider({
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    refreshToken: process.env.GOOGLE_REFRESH_TOKEN
+});
+
+console.log('Google Calendar provider initialized');
 
         // Connect to SQL
         const prisma = await getPrisma();
@@ -51,10 +59,10 @@ const startServer = async () => {
 
         // Create Express application
         const app = createApp({
-            prisma,
-            emailProvider
-        });
-
+    prisma,
+    emailProvider,
+    calendarProvider
+});
         // Start listening
         app.listen(PORT, () => {
             console.log(

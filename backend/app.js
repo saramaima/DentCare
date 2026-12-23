@@ -184,9 +184,9 @@ const createAppointmentRouter =
 
 const createApp = ({
     prisma,
-    emailProvider = null
+    emailProvider = null,
+    calendarProvider = null
 }) => {
-
     const app = express();
 
     app.use(requestLogger);
@@ -319,7 +319,10 @@ const notificationEventService =
      // Appointments Module
 
 const appointmentRepository =
-    new AppointmentRepository(prisma);
+    new AppointmentRepository(
+        prisma,
+        calendarProvider
+    );
 
 const appointmentService =
     new AppointmentService(

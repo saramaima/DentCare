@@ -65,12 +65,13 @@ model User {
 // ==============================
 
 model Doctor {
-  doctor_id        Int     @id @default(autoincrement())
-  user_id          Int     @unique
-  specialization   String  @db.VarChar(100)
-  license_number   String  @unique @db.VarChar(50)
-  experience_years Int     @default(0)
-  bio              String? @db.Text
+  doctor_id          Int     @id @default(autoincrement())
+  user_id            Int     @unique
+  specialization     String  @db.VarChar(100)
+  license_number     String  @unique @db.VarChar(50)
+  experience_years   Int     @default(0)
+  bio                String? @db.Text
+  google_calendar_id String? @unique @db.VarChar(255)
 
   user         User             @relation(fields: [user_id], references: [user_id], onDelete: Restrict)
   schedules    DoctorSchedule[]

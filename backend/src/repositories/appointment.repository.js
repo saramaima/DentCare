@@ -53,9 +53,76 @@ const appointmentSelect = {
 
 class AppointmentRepository {
 
-    constructor(prisma) {
-        this.prisma = prisma;
+    constructor(prisma, calendarProvider = null) {
+    this.prisma = prisma;
+    this.calendarProvider = calendarProvider;
+}
+async getCalendarBusyPeriods(
+    tx,
+    doctorId,
+    startAt,
+    endAt
+) {
+    const doctor = await tx.doctor.findUnique({
+        where: {
+            doctor_id: doctorId
+        },
+        select: {
+            google_calendar_id: true
+        }
+    });
+
+    if (!doctor || !doctor.google_calendar_id) {
+        return [];
     }
+
+    if (!this.calendarProvider) {
+        throw new AppError(
+            'Google Calendar service is unavailable',
+            503
+        );
+    }
+
+    try {
+        return await this.calendarProvider.getBusyPeriods(
+            doctor.google_calendar_id,
+            startAt,
+            endAt
+        );
+    } catch (error) {
+        throw new AppError(
+            'Unable to verify doctor calendar availability',
+            503
+        );
+    }
+}
+
+async ensureCalendarAvailable(
+    tx,
+    doctorId,
+    startAt,
+    endAt
+) {
+    const busyPeriods = await this.getCalendarBusyPeriods(
+        tx,
+        doctorId,
+        startAt,
+        endAt
+    );
+
+    const hasConflict = busyPeriods.some(period =>
+        startAt < period.end &&
+        endAt > period.start
+    );
+
+    if (hasConflict) {
+        throw new AppError(
+            'Selected time conflicts with doctor Google Calendar',
+            409
+        );
+    }
+}
+
 
     getAccessFilter(user) {
 
@@ -535,6 +602,13 @@ class AppointmentRepository {
 
                 const endOfRange =
                     schedules[schedules.length - 1].end;
+                const calendarBusyPeriods =
+    await this.getCalendarBusyPeriods(
+        tx,
+        doctorId,
+        startOfRange,
+        endOfRange
+    );
 
                 const resources = [
                     { doctor_id: doctorId }
@@ -600,14 +674,22 @@ class AppointmentRepository {
                             continue;
                         }
 
-                        const conflict =
-                            appointments.some(
-                                appointment =>
-                                    startAt <
-                                        appointment.end_at &&
-                                    endAt >
-                                        appointment.start_at
-                            );
+                        const databaseConflict =
+    appointments.some(
+        appointment =>
+            startAt < appointment.end_at &&
+            endAt > appointment.start_at
+    );
+
+const calendarConflict =
+    calendarBusyPeriods.some(
+        period =>
+            startAt < period.end &&
+            endAt > period.start
+    );
+
+const conflict =
+    databaseConflict || calendarConflict;
 
                         if (!conflict) {
 
@@ -702,6 +784,12 @@ class AppointmentRepository {
                         endAt
                     }
                 );
+                await this.ensureCalendarAvailable(
+    tx,
+    data.doctorId,
+    startAt,
+    endAt
+);
 
                 return tx.appointment.create({
                     data: {
@@ -845,7 +933,12 @@ class AppointmentRepository {
                             appointmentId
                     }
                 );
-
+await this.ensureCalendarAvailable(
+    tx,
+    appointment.doctor_id,
+    startAt,
+    endAt
+);
                 return tx.appointment.update({
                     where: {
                         appointment_id: appointmentId

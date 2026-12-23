@@ -73,7 +73,14 @@ async function main() {
         await prisma.$queryRaw`SELECT 1`;
 
         await connectMongoDB();
-        const app = createApp({ prisma });
+        let mockedBusyPeriods = [];
+
+const app = createApp({
+    prisma,
+    calendarProvider: {
+        getBusyPeriods: async () => mockedBusyPeriods
+    }
+});
 
         const admin = await prisma.user.findFirst({
             where: {
@@ -378,7 +385,58 @@ async function main() {
         );
 
         pass('Available slots calculated');
+        // Google Calendar Availability Test
 
+mockedBusyPeriods = [{
+    start: new Date(
+        new Date(booking.startAt).getTime() + 5 * 60000
+    ),
+    end: new Date(
+        new Date(booking.startAt).getTime() + 20 * 60000
+    )
+}];
+
+const calendarSlots = await request(app)
+    .get(`${api}/available-slots`)
+    .query({
+        doctorId: doctor.doctor_id,
+        serviceId: service.service_id,
+        date
+    })
+    .set('Authorization', patientAuth)
+    .expect(200);
+
+assert.ok(
+    !calendarSlots.body.data.slots.some(
+        slot => slot.startAt === booking.startAt
+    )
+);
+
+pass('Google Calendar busy slots are excluded');
+
+mockedBusyPeriods = [];
+
+        // Google Calendar Conflict Test
+
+mockedBusyPeriods = [{
+    start: new Date(
+        new Date(booking.startAt).getTime() + 5 * 60000
+    ),
+    end: new Date(
+        new Date(booking.startAt).getTime() + 20 * 60000
+    )
+}];
+
+const calendarConflict = await book(
+    patientAuth,
+    booking
+);
+
+assert.equal(calendarConflict.status, 409);
+
+pass('Google Calendar conflict prevents booking');
+
+mockedBusyPeriods = [];
         // Test 10
 
         const created = await book(
@@ -547,7 +605,40 @@ async function main() {
 
         pass('Other patient cannot reschedule');
 
-        // Test 19
+// Google Calendar Reschedule Conflict Test
+
+mockedBusyPeriods = [{
+    start: new Date(
+        new Date(at('11:00')).getTime() + 5 * 60000
+    ),
+    end: new Date(
+        new Date(at('11:00')).getTime() + 20 * 60000
+    )
+}];
+
+const calendarRescheduleConflict = await request(app)
+    .patch(`${api}/${appointmentId}/reschedule`)
+    .set('Authorization', patientAuth)
+    .send({ startAt: at('11:00') })
+    .expect(409);
+
+const unchangedAppointment =
+    await prisma.appointment.findUnique({
+        where: {
+            appointment_id: appointmentId
+        }
+    });
+
+assert.equal(
+    unchangedAppointment.start_at.toISOString(),
+    booking.startAt
+);
+
+pass('Google Calendar conflict prevents rescheduling');
+
+mockedBusyPeriods = [];
+
+// Test 19
 
         const rescheduled = await request(app)
             .patch(`${api}/${appointmentId}/reschedule`)
@@ -962,10 +1053,10 @@ async function main() {
         }
     }
 
-    assert.equal(passed, 40);
+    assert.equal(passed, 43);
 
     console.log(
-        '\nAll 40 appointment API tests passed'
+        '\nAll 43 appointment API tests passed'
     );
 }
 
