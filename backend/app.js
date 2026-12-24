@@ -417,6 +417,11 @@ const settingsController =
         )
     );
 
+    require('./src/routes/scheduleClosure.routes')(app, {
+        prisma, activeAccount, scheduleRepository,
+        appointmentRepository, notificationEventService
+    });
+
     app.use(
         '/api/schedules',
         createScheduleRouter(

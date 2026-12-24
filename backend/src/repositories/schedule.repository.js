@@ -480,6 +480,19 @@ class ScheduleRepository {
                         scheduleId
                     );
 
+                if (!current.is_available) {
+                    const old = this.getScheduleBounds(this.getScheduleData(current));
+                    const closed = await tx.scheduleClosure.findFirst({
+                        where: {
+                            doctor_id: current.doctor_id, status: 'ACTIVE',
+                            start_at: { lt: old.end }, end_at: { gt: old.start }
+                        }
+                    });
+                    if (closed) {
+                        throw new AppError('Reopen the closed shift before editing it', 409);
+                    }
+                }
+
                 const updated = {
                     ...this.getScheduleData(current),
                     ...changes
@@ -566,6 +579,15 @@ class ScheduleRepository {
 
                     const data =
                         this.getScheduleData(current);
+
+                    const bounds = this.getScheduleBounds(data);
+                    await tx.scheduleClosure.updateMany({
+                        where: {
+                            doctor_id: current.doctor_id, status: 'ACTIVE',
+                            start_at: bounds.start, end_at: bounds.end
+                        },
+                        data: { status: 'CANCELLED' }
+                    });
 
                     validateSchedule(data);
 

@@ -1,3 +1,4 @@
+
 generator client {
   provider               = "prisma-client"
   output                 = "../src/generated/prisma"
@@ -38,6 +39,19 @@ enum PaymentStatus {
   PAID
 }
 
+enum ScheduleClosureStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum ClosureProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RESCHEDULED
+  NO_SUGGESTION
+}
+
 // ==============================
 // 1. USERS
 // ==============================
@@ -56,6 +70,8 @@ model User {
 
   doctor  Doctor?
   patient Patient?
+
+  createdScheduleClosures ScheduleClosure[] @relation("ScheduleClosureCreator")
 
   @@map("users")
 }
@@ -77,6 +93,7 @@ model Doctor {
   schedules    DoctorSchedule[]
   services     DoctorService[]
   appointments Appointment[]
+  scheduleClosures ScheduleClosure[]
 
   @@map("doctors")
 }
@@ -175,6 +192,8 @@ model Appointment {
 
   invoice Invoice?
 
+  closureProposals ClosureRescheduleProposal[]
+
   @@index([doctor_id, start_at, end_at])
   @@index([patient_id, start_at])
   @@index([status, start_at])
@@ -200,4 +219,69 @@ model Invoice {
 
   @@index([payment_status, created_at])
   @@map("invoices")
+}
+
+// ==============================
+// 9. SCHEDULE CLOSURES
+// ==============================
+
+model ScheduleClosure {
+  closure_id          Int      @id @default(autoincrement())
+  doctor_id           Int
+  created_by_user_id  Int
+  start_at            DateTime
+  end_at              DateTime
+  reason              String?  @db.VarChar(255)
+  status              ScheduleClosureStatus @default(ACTIVE)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  doctor     Doctor @relation(fields: [doctor_id], references: [doctor_id], onDelete: Restrict)
+  createdBy  User   @relation("ScheduleClosureCreator", fields: [created_by_user_id], references: [user_id], onDelete: Restrict)
+
+  proposals ClosureRescheduleProposal[]
+
+  @@index([doctor_id, start_at, end_at])
+  @@index([status, start_at])
+  @@map("schedule_closures")
+}
+
+
+// ==============================
+// 10. CLOSURE RESCHEDULE PROPOSALS
+// ==============================
+
+model ClosureRescheduleProposal {
+  proposal_id        Int      @id @default(autoincrement())
+  closure_id         Int
+  appointment_id     Int
+  proposed_start_at  DateTime?
+  proposed_end_at    DateTime?
+  status             ClosureProposalStatus @default(PENDING)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  closure     ScheduleClosure @relation(fields: [closure_id], references: [closure_id], onDelete: Restrict)
+  appointment Appointment    @relation(fields: [appointment_id], references: [appointment_id], onDelete: Restrict)
+
+  options ClosureRescheduleOption[]
+
+  @@unique([closure_id, appointment_id])
+  @@index([appointment_id, status])
+  @@map("closure_reschedule_proposals")
+}
+
+model ClosureRescheduleOption {
+  option_id    Int      @id @default(autoincrement())
+  proposal_id  Int
+  option_order Int
+  start_at     DateTime
+  end_at       DateTime
+  created_at   DateTime @default(now())
+
+  proposal ClosureRescheduleProposal @relation(fields: [proposal_id], references: [proposal_id], onDelete: Restrict)
+
+  @@unique([proposal_id, option_order])
+  @@index([proposal_id])
+  @@map("closure_reschedule_options")
 }
