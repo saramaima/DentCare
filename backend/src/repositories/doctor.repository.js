@@ -4,6 +4,13 @@ const publicDoctorSelect = {
     specialization: true,
     experience_years: true,
     bio: true,
+    services: {
+        where: { service: { is_active: true } },
+        select: { service: { select: {
+            service_id: true, name: true, duration_minutes: true, price: true
+        } } },
+        orderBy: { service_id: 'asc' }
+    },
     user: {
         select: {
             full_name: true

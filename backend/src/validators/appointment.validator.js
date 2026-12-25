@@ -133,6 +133,7 @@ const createAppointmentValidator = [
 ];
 
 const appointmentListValidator = [
+    query('search').optional().isString().bail().trim().isLength({max:100}),
 
     query('doctorId')
         .optional()
@@ -207,6 +208,8 @@ const appointmentListValidator = [
 ];
 
 const availableSlotsValidator = [
+    query('findNext').optional().isString().bail().isIn(['true','false']),
+    query('patientId').optional().isString().bail().isInt({min:1,max:2147483647}),
 
     query('doctorId')
         .isString()

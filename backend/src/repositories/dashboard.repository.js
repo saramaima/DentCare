@@ -479,14 +479,17 @@ class DashboardRepository {
             async tx => {
 
                 const [
+                    byStart,
                     appointmentGroups,
                     collected,
                     popularServices
                 ] = await Promise.all([
 
                     tx.appointment.groupBy({
+                        by: ['start_at'], where: {start_at: dateRange}, _count: {_all:true}
+                    }),
+                    tx.appointment.groupBy({
                         by: ['status'],
-
                         where: {
                             start_at: dateRange
                         },
@@ -554,7 +557,17 @@ class DashboardRepository {
                         }
                     });
 
+                const daily = new Map();
+                for (let d = DateTime.fromJSDate(startDate, {zone: CLINIC_TIME_ZONE});
+                    d.toMillis() < endDate.getTime(); d = d.plus({days:1})) {
+                    daily.set(d.toISODate(), 0);
+                }
+                for (const group of byStart) {
+                    const day = DateTime.fromJSDate(group.start_at, {zone: CLINIC_TIME_ZONE}).toISODate();
+                    daily.set(day,(daily.get(day) || 0) + group._count._all);
+                }
                 return {
+                    trend: [...daily].map(([date,count]) => ({date,count})),
                     appointmentsByStatus:
                         this.formatStatusCounts(
                             appointmentGroups

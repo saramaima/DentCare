@@ -50,6 +50,7 @@ class AppointmentService {
                 : undefined,
 
             status: query.status,
+            search: user.role === 'ADMIN' ? query.search : undefined,
 
             fromDate: query.fromDate,
 
@@ -118,20 +119,17 @@ class AppointmentService {
             );
         }
 
-        return this.appointmentRepository
-            .getAvailableSlots({
-
-                doctorId:
-                    Number(query.doctorId),
-
-                serviceId:
-                    Number(query.serviceId),
-
-                patientId,
-
-                date:
-                    query.date
-            });
+        if (query.patientId !== undefined) {
+            if (user.role !== 'ADMIN') throw new AppError('Access denied', 403);
+            patientId = Number(query.patientId);
+        }
+        const input = {
+            doctorId: Number(query.doctorId), serviceId: Number(query.serviceId),
+            patientId, date: query.date
+        };
+        return query.findNext === 'true'
+            ? this.appointmentRepository.findNextSlots(input)
+            : this.appointmentRepository.getAvailableSlots(input);
     }
 
     async createAppointment(data, user) {

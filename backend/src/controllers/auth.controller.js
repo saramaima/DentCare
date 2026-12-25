@@ -44,6 +44,20 @@ class AuthController {
         }
     }
 
+    async beginRecovery(req,res,next) {
+        try {
+            const challengeId=await this.authService.beginRecovery(req.body.email);
+            return res.status(202).json({success:true,data:{challengeId}});
+        } catch (error) { next(error); }
+    }
+
+    async finishRecovery(req,res,next) {
+        try {
+            await this.authService.finishRecovery(req.body);
+            return res.status(200).json({success:true,data:{changed:true}});
+        } catch (error) { next(error); }
+    }
+
     async verifyOTP(req, res, next) {
         try {
             const { challengeId, otp } = req.body;

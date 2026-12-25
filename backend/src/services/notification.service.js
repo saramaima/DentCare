@@ -49,7 +49,8 @@ class NotificationService {
                             notification
                         )
                 ),
-            pagination: result.pagination
+            pagination: result.pagination,
+            unreadCount: await this.notificationRepository.countUnread(userId)
         };
     }
 

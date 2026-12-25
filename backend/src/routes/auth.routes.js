@@ -1,5 +1,6 @@
 
 const express = require('express');
+const {body} = require('express-validator');
 const { rateLimit } = require('express-rate-limit');
 
 const {
@@ -35,6 +36,20 @@ const createAuthRouter = (authController) => {
             message: 'Too many verification requests. Please try again later.'
         }
     });
+
+    const recoveryLimit = rateLimit({
+        windowMs: 15*60*1000, limit: 5, standardHeaders:'draft-8', legacyHeaders:false,
+        message:{success:false,message:'Please try again later.'}
+    });
+    router.post('/forgot-password',recoveryLimit,
+        body('email').isString().bail().trim().isEmail().isLength({max:255}),
+        validate,(req,res,next)=>authController.beginRecovery(req,res,next));
+    router.post('/reset-password',otpLimiter,verifyOtpValidator,
+        body('newPassword').isString().bail().isLength({min:8})
+            .matches(/[A-Z]/).matches(/[a-z]/).matches(/[0-9]/)
+            .custom(value=>Buffer.byteLength(value,'utf8')<=72),
+        body('confirmPassword').isString().bail().custom((value,{req})=>value===req.body.newPassword),
+        validate,(req,res,next)=>authController.finishRecovery(req,res,next));
 
     router.post(
         '/register',

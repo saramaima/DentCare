@@ -196,6 +196,33 @@ class AuthService {
         };
     }
 
+    async beginRecovery(email) {
+        const user = await this.userRepository.findByEmail(email);
+        // Unknown, inactive and throttled addresses receive an opaque receipt.
+        if (!user?.is_active) return crypto.randomUUID();
+        let challenge;
+        try {
+            challenge = await this.otpService.createChallenge(user.user_id,'PASSWORD_RESET',user.token_version);
+        } catch (error) {
+            if (error.statusCode === 429) return crypto.randomUUID();
+            throw error;
+        }
+        // Do not expose mail delivery or the OTP in the API response.
+        this.emailService.sendResetOTP(user.email,challenge.otp).catch(async () => {
+            await this.otpService.invalidateChallenge(challenge.challengeId);
+            console.warn('Recovery message could not be delivered');
+        }).catch(() => console.warn('Unable to invalidate recovery challenge'));
+        return challenge.challengeId;
+    }
+
+    async finishRecovery({challengeId,otp,newPassword}) {
+        const verified = await this.otpService.verifyChallenge(challengeId,otp,'PASSWORD_RESET');
+        const changed = await this.userRepository.replacePasswordAtVersion(
+            verified.userId,verified.tokenVersion,await hashPassword(newPassword)
+        );
+        if (!changed) throw new AppError('Invalid or expired code',400);
+    }
+
     async verifyLoginOTP(challengeId, otp) {
 
         const verification =

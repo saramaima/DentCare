@@ -33,6 +33,14 @@ class UserRepository {
     });
 }
 
+    async replacePasswordAtVersion(userId,tokenVersion,passwordHash) {
+        const result = await this.prisma.user.updateMany({
+            where: { user_id:userId, token_version:tokenVersion, is_active:true },
+            data: { password_hash:passwordHash, token_version:{increment:1} }
+        });
+        return result.count === 1;
+    }
+
     async emailExists(email) {
 
         const user = await this.prisma.user.findUnique({

@@ -9,8 +9,10 @@ class NotificationEventService {
 
     constructor(
         notificationEventRepository,
-        notificationService
+        notificationService,
+        appointmentMail = null
     ) {
+        this.appointmentMail = appointmentMail;
 
         this.notificationEventRepository =
             notificationEventRepository;
@@ -193,9 +195,11 @@ class NotificationEventService {
                     return;
             }
 
-            await this.sendNotifications(
-                notifications
-            );
+            await this.sendNotifications(notifications);
+            if (this.appointmentMail) {
+                this.appointmentMail.send(appointmentId, event)
+                    .catch(() => console.warn('Appointment email was not delivered'));
+            }
 
         } catch (error) {
 

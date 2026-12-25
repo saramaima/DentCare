@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+*.zip
+*credentials*.json
+*token*.json
+backend/src/generated/
+frontend/dist/
+coverage/

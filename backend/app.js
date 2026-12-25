@@ -185,7 +185,9 @@ const createAppointmentRouter =
 const createApp = ({
     prisma,
     emailProvider = null,
-    calendarProvider = null
+    calendarProvider = null,
+    appointmentMail = null,
+    activityLogWriter = null
 }) => {
     const app = express();
 
@@ -240,8 +242,20 @@ const createApp = ({
     const authController =
         new AuthController(authService);
 
-    const activeAccount =
-        createActiveAccountMiddleware(userRepository);
+    const checkAccount = createActiveAccountMiddleware(userRepository);
+    const activityLog = activityLogWriter
+        ? require('./src/middleware/activityLog.middleware')({
+            write: activityLogWriter,
+            verifyToken: require('./src/utils/jwt.utils').verifyToken
+        })
+        : null;
+
+    if (activityLog) {
+        app.use('/api/auth', activityLog.auth);
+    }
+    const activeAccount = activityLog
+        ? activityLog.afterActiveAccount(checkAccount)
+        : checkAccount;
 
     // Doctors Module
     const doctorRepository =
@@ -313,7 +327,8 @@ const notificationEventRepository =
 const notificationEventService =
     new NotificationEventService(
         notificationEventRepository,
-        notificationService
+        notificationService,
+        appointmentMail
     );
 
      // Appointments Module
@@ -469,9 +484,18 @@ app.use(
         activeAccount
     )
 );
-    app.get('/', (req, res) => {
-        res.send('DentCare Backend is running!');
-    });
+    if (process.env.DENTCARE_SERVE_UI === 'true') {
+        const path = require('node:path');
+        const dist = path.resolve(__dirname, '../frontend/dist');
+        app.use(express.static(dist, {index: false, redirect: false, dotfiles:'ignore'}));
+        app.get(/^\/(?!api(?:\/|$))[^.]*$/, (req,res,next) => {
+            if (!req.accepts('html')) return next();
+            res.set('Cache-Control','no-cache');
+            res.sendFile(path.join(dist,'index.html'));
+        });
+    } else {
+        app.get('/', (req,res) => res.send('DentCare Backend is running!'));
+    }
 
     app.use(notFound);
     app.use(errorHandler);

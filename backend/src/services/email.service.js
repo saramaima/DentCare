@@ -6,6 +6,15 @@ class EmailService {
         this.emailProvider = emailProvider;
     }
 
+    async sendResetOTP(email, otp) {
+        if (!this.emailProvider) throw new AppError('Email unavailable',503);
+        await this.emailProvider.send({
+            to:email,
+            subject:'DentCare - Password reset',
+            text:`Your password reset code is ${otp}. It expires in 5 minutes. Never share it. If you did not request this change, ignore this email.`
+        });
+    }
+
     async sendLoginOTP(email, otp) {
         if (!this.emailProvider) {
             throw new AppError(

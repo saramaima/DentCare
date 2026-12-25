@@ -154,6 +154,7 @@ async ensureCalendarAvailable(
         doctorId,
         patientId,
         serviceId,
+        search,
         status,
         fromDate,
         toDate,
@@ -176,6 +177,14 @@ async ensureCalendarAvailable(
 
         if (serviceId !== undefined) {
             where.service_id = serviceId;
+        }
+
+        if (search) {
+            where.AND = [{ OR: [
+                { doctor: { user: { full_name: { contains: search } } } },
+                { patient: { user: { full_name: { contains: search } } } },
+                { service: { name: { contains: search } } }
+            ] }];
         }
 
         if (status) {
@@ -553,6 +562,32 @@ async ensureCalendarAvailable(
                 400
             );
         }
+    }
+
+    // Skip days without shifts. Never reserve a slot during a search.
+    async findNextSlots(input) {
+        const first = new Date(input.date + 'T00:00:00.000Z');
+        const after = new Date(first);
+        after.setUTCDate(after.getUTCDate() + 14);
+        const where = {doctor_id: input.doctorId, is_available: true};
+        const days = await this.prisma.doctorSchedule.findMany({
+            where: {...where, work_date: {gte: first, lt: after}},
+            select: {work_date: true}, distinct: ['work_date'], orderBy: {work_date: 'asc'}
+        });
+        for (const shift of days) {
+            const date = shift.work_date.toISOString().slice(0,10);
+            const result = await this.getAvailableSlots({...input, date});
+            if (result.slots.length) return {...result, searched: true};
+        }
+        if (!days.length) {
+            await this.getBookingResources(this.prisma, input.doctorId, input.serviceId, input.patientId);
+        }
+        const next = await this.prisma.doctorSchedule.findFirst({
+            where: {...where, work_date: {gte: after}},
+            select: {work_date: true}, orderBy: {work_date:'asc'}
+        });
+        return {searched: true, date: input.date, slots: [],
+            nextWorkDate: next?.work_date.toISOString().slice(0,10) ?? null};
     }
 
     async getAvailableSlots({
