@@ -10,4 +10,7 @@ export const displayTime = (value, language, date = true) => value ? new Intl.Da
 export const money = (value, language) => value == null ? '—' : new Intl.NumberFormat(language, {
   minimumFractionDigits:2, maximumFractionDigits:2,
 }).format(value);
-export const serviceName = (service, language) => language === 'ar' ? service?.nameAr : service?.nameEn;
+export const serviceName = (service, language) => {
+  const preferred = language === 'ar' ? service?.nameAr : service?.nameEn;
+  return preferred || service?.name || service?.nameEn || service?.nameAr || '';
+};

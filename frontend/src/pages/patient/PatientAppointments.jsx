@@ -25,7 +25,7 @@ export function PatientAppointments({revision,onAction}) {
   const set=(key,value)=>setFilters((old)=>({...old,[key]:value}));
   const field=(name,label,choices)=> <Field field={{name,label,options:choices,emptyLabel:choices[0][1],sx:{flex:'1 1 175px'}}}
     value={filters[name]} set={(value)=>set(name,value)}/>;
-  const permitted=(row)=>online ? appointmentActions(user.role,row.status,row.startAt) : [];
+  const permitted=(row)=>online ? appointmentActions(user.role,row.status,row.startAt,row.endAt) : [];
   return <Stack gap={2.05}>
     {revision > 0 && <Alert severity="success">{t('Saved successfully')}</Alert>}
     <Resource resource={appointments}>{(records)=>{

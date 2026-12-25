@@ -108,14 +108,14 @@ export function Field({ field, value, set, error }) {
       control={<Checkbox disabled={field.disabled} checked={(value || []).includes(id)} onChange={(_, checked) => set(checked ? [...(value || []),id] : value.filter((item) => item !== id))}/>}/>)}
     {error && <Typography color="error" variant="body2">{t(error)}</Typography>}
   </Box>;
-  return <TextField size="small" label={t(field.label)} value={value ?? ''} onChange={(e) => set(e.target.value)}
+  return <TextField size="small" autoComplete={field.autoComplete} label={t(field.label)} value={value ?? ''} onChange={(e) => set(e.target.value)}
     select={Boolean(field.options)} type={field.inputType || field.type || 'text'} multiline={field.multiline}
     required={field.required} disabled={field.disabled} error={!!error} helperText={error ? t(error) : undefined}
     sx={{ minWidth:field.options ? 145 : undefined, ...field.sx }}
     slotProps={{ input:{ startAdornment:field.icon && <InputAdornment position="start">{field.icon}</InputAdornment>,
       endAdornment:field.endIcon && <InputAdornment position="end">{field.endIcon}</InputAdornment> }, select:field.emptyLabel ? {displayEmpty:true,renderValue:(selected) =>
       t(field.options.find(([value]) => value === selected)?.[1] || field.emptyLabel)} : undefined,
-      inputLabel:field.emptyLabel || ['date','time'].includes(field.type) ? { shrink:true } : undefined,
+      inputLabel:field.emptyLabel || ['date','time','datetime-local'].includes(field.type) ? { shrink:true } : undefined,
       htmlInput:{ maxLength:field.max, min:field.minValue, max:field.maxValue, step:field.step, readOnly:field.readOnly } }}>
     {field.options?.map(([id,label]) => <MenuItem key={id} value={id}>{t(label)}</MenuItem>)}
   </TextField>;
@@ -172,12 +172,12 @@ export function Form({ fields, initial = {}, submit, submitLabel = 'Save', submi
   </Stack>;
 }
 
-export function Modal({ title, close, children }) {
+export function Modal({ title, close, children, primaryAction }) {
   const { t } = useApp();
   return <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="dentcare-modal-title">
     <DialogTitle id="dentcare-modal-title">{t(title)}</DialogTitle>
     <DialogContent dividers>{children}</DialogContent>
-    <DialogActions><Button onClick={close}>{t('Close')}</Button></DialogActions>
+    <DialogActions><Button onClick={close}>{t('Close')}</Button>{primaryAction}</DialogActions>
   </Dialog>;
 }
 export function ConfirmAction({ title, close, submit, completed, fields = [] }) {

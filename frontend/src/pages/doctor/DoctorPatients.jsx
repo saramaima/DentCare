@@ -88,7 +88,7 @@ export function DoctorPatients({initialSearch=''}) {
           <Typography component="h3" fontWeight={800}>{t('Appointments')}</Typography>
           {timeline.get(row.id)?.all?.slice().reverse().slice(0,4).map((visit)=><Stack key={visit.id} direction="row" justifyContent="space-between" alignItems="center" gap={.7}>
             <Button size="small" component={Link} to={'/appointments?view='+visit.id}>{displayTime(visit.startAt,language)}</Button>
-            <DoctorStatus value={visit.status} upcoming/>
+            <DoctorStatus value={visit.status} upcoming={doctorUpcoming(visit)} ended={Date.parse(visit.endAt)<=Date.now()}/>
           </Stack>)}
           <Button variant="contained" component={Link} to={'/appointments?patientId='+row.id} startIcon={<CalendarTodayOutlined/>}>{t('View All Appointments')}</Button>
         </Stack>}</Resource> : <Typography color="text.secondary" variant="body2">{t('Select a patient to view their details.')}</Typography>}

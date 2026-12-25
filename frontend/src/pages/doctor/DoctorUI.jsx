@@ -51,10 +51,10 @@ export const doctorStates = {
   CONFIRMED:['Scheduled','blue'], IN_PROGRESS:['In Progress','blue'], COMPLETED:['Completed','green'],
   CANCELLED:['Cancelled','red'], NO_SHOW:['No show','amber'],
 };
-export function DoctorStatus({value,upcoming=false}) {
+export function DoctorStatus({value,upcoming=false,ended=false}) {
   const {t}=useApp();
   const [label,tone]=doctorStates[value] || [value || '—',''];
-  return <Box component="span" className={'doctor-status '+tone}>{t(upcoming && value==='CONFIRMED' ? 'Upcoming' : label)}</Box>;
+  return <Box component="span" className={'doctor-status '+tone}>{t(value==='CONFIRMED' && ended ? 'Awaiting update' : upcoming && value==='CONFIRMED' ? 'Upcoming' : label)}</Box>;
 }
 export function doctorDate(value,language,full=false) {
   if (!value) return '—';

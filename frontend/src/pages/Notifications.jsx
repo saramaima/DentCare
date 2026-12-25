@@ -14,7 +14,7 @@ export function Notifications({hideIndicator=false,indicatorColor='primary'} = {
   const [page,setPage] = useState(1);
   const [pending,setPending] = useState(false);
   const [error,setError] = useState(null);
-  const resource = useResource('/notifications',{ page,limit:10,unreadOnly:unreadOnly || undefined });
+  const resource = useResource('/notifications',{ page,limit:10,isRead:unreadOnly ? 'false' : undefined });
   async function mark(path) {
     setPending(true); setError(null);
     try { await api(path,{method:'PATCH'}); resource.refresh(); }

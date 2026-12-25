@@ -21,6 +21,24 @@ import { adminDoctorPhoto, adminServiceDescription, serviceCategory } from './ad
 import { ToothIcon } from '../components/Brand.jsx';
 import { Schedules } from './Schedules.jsx';
 
+function AssignedDoctors({row,finish,close}) {
+  const {t}=useApp();
+  const path='/services/'+row.id+'/doctors';
+  const assigned=useResource(path);
+  const doctors=useChoices('/doctors');
+  return <Modal title="Assign doctors" close={close}>
+    <Typography sx={{mb:1}}>{row.name || row.nameEn}</Typography>
+    <Resource resource={assigned}>{links=><Resource resource={doctors}>{staff=>{
+      const ids=links.map(person=>person.doctor_id);
+      const options=staff.filter(d=>d.isActive!==false || ids.includes(d.id))
+        .map(d=>[d.id,d.fullName+(d.isActive===false ? ' · '+t('Inactive') : '')]);
+      return <Form fields={[{name:'doctorIds',type:'multiple',label:'Doctors',options}]}
+        initial={{doctorIds:ids}} completed={finish}
+        submit={({doctorIds})=>api(path,{method:'PUT',body:{doctorIds}})}/>;
+    }}</Resource>}</Resource>
+  </Modal>;
+}
+
 const config = {
   doctors:{ title:'Doctors', fields:doctorFields, sorts:[['fullName','Name'],['specialization','Specialization'],['experienceYears','Experience (years)']] },
   patients:{ title:'Patients', fields:patientFields, sorts:[['fullName','Name'],['email','Email']] },
@@ -103,12 +121,17 @@ export function Catalog({ kind }) {
     searchLabel={kind === 'doctors' ? 'Search doctor (name, email, phone)…' : 'Search services…'} reset={kind === 'doctors'}
     facets={kind === 'doctors' ? [{name:'specialty',label:'Specialty',all:'All Specialties',value:(row) => row.specialization},
       {name:'availability',label:'Availability',all:'All Availability',value:availability}] :
-      [{name:'category',label:'Category',all:'All Categories',value:serviceCategory}]}
+      []}
     filters={kind === 'services' ? [{...activeFilter,label:'Status',emptyLabel:'All Status',options:[['','All Status'],['true','Active'],['false','Inactive']]}] : []}
     actions={(row) => <>
       <AdminAction kind="edit" label="Edit" onClick={() => setDialog({mode:'edit',row})}/>
       {row.isActive && <AdminAction kind="remove" label="Deactivate" onClick={() => setDialog({mode:'deactivate',row})}/>}
-      {kind === 'doctors' && <AdminMenu items={[{label:'Assign services',run:() => setDialog({mode:'assign',row})}]}/>}
+      {kind === 'doctors' && <AdminAction kind="view" label="Schedule" to={'/doctors/'+row.id}/>}
+      <AdminMenu items={[
+        ...(kind === 'services' ? [{label:'Assign doctors',run:()=>setDialog({mode:'assign',row})}] : []),
+        ...(kind === 'doctors' ? [{label:'Schedule',run:()=>setDialog({mode:'schedule',row})}] : []),
+        ...(!row.isActive ? [{label:'Activate',run:()=>setDialog({mode:'activate',row})}] : [])
+      ]}/>
     </>}/>;
   if (clinician && kind==='patients') return <DoctorPatients key={search} initialSearch={search}/>;
   if (clinician && kind==='services') return <DoctorServices key={search} initialSearch={search}/>;
@@ -127,7 +150,7 @@ export function Catalog({ kind }) {
       </Box>
     }</Resource>}
     {adminPatients ? <AdminPatients search={search} revision={revision}
-      onEdit={(row) => setDialog({mode:'edit',row})} onDeactivate={(row) => setDialog({mode:'deactivate',row})}/> :
+      onEdit={(row) => setDialog({mode:'edit',row})} onDeactivate={(row) => setDialog({mode:row.isActive?'deactivate':'activate',row})}/> :
       adminCatalog ? adminList : patientsPanel && selectedPatient != null ? <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',xl:'minmax(0,1fr) 280px'},gap:1.5,alignItems:'start'}}>
       {list}<Paper variant="outlined" sx={{p:1.6}}>
         <Resource resource={patientRecord}>{(row) => <Stack gap={1.3}>
@@ -138,18 +161,24 @@ export function Catalog({ kind }) {
         </Stack>}</Resource>
       </Paper>
     </Box> : list}
-    {dialog?.mode === 'edit' && <Modal title={dialog.row ? 'Edit' : 'Add'} close={close}>
-      <Form fields={meta.fields.filter((field) => !dialog.row || field.name !== 'password')}
-        initial={dialog.row} validate={kind === 'patients' ? validateDob : undefined}
+    {dialog?.mode === 'edit' && <Modal title={dialog.row ? 'Edit' : actionLabel} close={close}>
+      <Form fields={meta.fields.filter((field) => !dialog.row || !['password','email'].includes(field.name)).map(field =>
+        field.name === 'password' ? {...field, autoComplete:'new-password'} :
+        field.name === 'email' ? {...field, autoComplete:'off'} : field)}
+        initial={dialog.row} validate={body=>{
+          const errors = kind === 'patients' ? validateDob(body) : {};
+          if (body.password && (!/[a-z]/.test(body.password) || !/[A-Z]/.test(body.password) ||
+            !/\d/.test(body.password) || new TextEncoder().encode(body.password).length>72))
+            errors.password='Use upper and lower case letters and a number, up to 72 bytes.';
+          if (body.phone && !/^\+?[0-9]{8,15}$/.test(body.phone)) errors.phone='Invalid value';
+          return errors;
+        }}
         submit={(body) => api('/'+kind+(dialog.row ? '/'+dialog.row.id : ''),{method:dialog.row ? 'PATCH' : 'POST',body})} completed={finish}/>
     </Modal>}
-    {dialog?.mode === 'deactivate' && <ConfirmAction title="Deactivate" close={close}
-      submit={() => api('/'+kind+'/'+dialog.row.id+'/active',{method:'PATCH',body:{isActive:false}})} completed={finish}/>}
-    {dialog?.mode === 'assign' && <Modal title="Assign services" close={close}>
-      <Resource resource={availableServices}>{(services) => <Form fields={[{name:'serviceIds',label:'Services',type:'multiple',options:services.map((s) => [s.id,serviceName(s,language)])}]}
-        initial={{serviceIds:(dialog.row.services || []).map((s) => s.id)}}
-        submit={(body) => api('/doctors/'+dialog.row.id+'/services',{method:'PUT',body})} completed={finish}/>}</Resource>
-    </Modal>}
+    {['deactivate','activate'].includes(dialog?.mode) && <ConfirmAction title={dialog.mode==='activate'?'Activate':'Deactivate'} close={close}
+      submit={() => api('/'+kind+'/'+dialog.row.id+'/status',{method:'PATCH',body:{isActive:dialog.mode==='activate'}})} completed={finish}/>}
+    {dialog?.mode === 'assign' && <AssignedDoctors row={dialog.row} close={close} finish={finish}/>}
+    {dialog?.mode === 'schedule' && <Modal title={dialog.row.fullName} close={close}><Schedules doctorId={dialog.row.id}/></Modal>}
   </Page>;
 }
 export function CatalogDetails({ kind }) {

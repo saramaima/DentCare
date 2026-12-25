@@ -32,7 +32,7 @@ function AppointmentPanel({record,actions}) {
         ['Service',doctorService(row,preferences.language)],
         ['Date & Time',displayTime(row.startAt,preferences.language)],
         ['End',displayTime(row.endAt,preferences.language,false)],
-        ['Status',<DoctorStatus value={row.status} upcoming/>],
+        ['Status',<DoctorStatus value={row.status} upcoming={doctorUpcoming(row)} ended={Date.parse(row.endAt)<=Date.now()}/>],
       ].map(([label,value])=><Stack key={label} direction="row" justifyContent="space-between" alignItems="center" gap={1.1} sx={{pb:1,borderBottom:1,borderColor:'divider'}}>
         <Typography variant="body2" color="text.secondary">{t(label)}</Typography><Typography component="div" variant="body2" fontWeight={720}>{value}</Typography>
       </Stack>)}
@@ -71,7 +71,7 @@ export function DoctorAppointments({revision,actions}) {
     {key:'startAt',label:'Time',render:(row)=>displayTime(row.startAt,preferences.language,!day)},
     {key:'patientName',label:'Patient',render:(row)=><Stack direction="row" gap={.8} alignItems="center"><DoctorIcon icon={PersonOutline} round size={31}/>{row.patientName}</Stack>},
     {key:'service',label:'Service',render:(row)=><Stack direction="row" gap={.8} alignItems="center"><DoctorIcon round size={31}/>{doctorService(row,preferences.language)}</Stack>},
-    {key:'status',label:'Status',render:(row)=><DoctorStatus value={row.status} upcoming/>},
+    {key:'status',label:'Status',render:(row)=><DoctorStatus value={row.status} upcoming={doctorUpcoming(row)} ended={Date.parse(row.endAt)<=Date.now()}/>},
   ];
   return <Stack gap={1.75}>
     <DoctorHeading title="Appointments" description="View and manage your scheduled appointments." icon={CalendarTodayOutlined}/>
@@ -79,7 +79,7 @@ export function DoctorAppointments({revision,actions}) {
       <Tab value="visits" label={t('Appointments')}/><Tab value="schedule" label={t('Schedule')}/>
     </Tabs>
     {revision > 0 && <Alert severity="success">{t('Saved successfully')}</Alert>}
-    {tab==='schedule' ? <Schedules doctorId={user.doctorId || appointments.data?.[0]?.doctorId}/> :
+    {tab==='schedule' ? <Schedules/> :
       <Box sx={doctorSplit}>
         <DoctorPanel><Resource resource={appointments}>{()=>{
           const current=Math.min(page,Math.max(1,Math.ceil(filtered.length/6)));

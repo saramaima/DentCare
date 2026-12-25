@@ -56,7 +56,7 @@ export function PatientCatalog({kind,search}) {
             value={facet} set={setFacet}/>
         </Stack> : <>
           <Stack direction="row" flexWrap="wrap" gap={1.05}>
-            {['',...new Set([...categories,...groups])].map((item)=><Button key={item} size="small" sx={{minHeight:43,px:1.7,'& .patient-icon':{width:24,height:24,bgcolor:'transparent',color:'inherit'},'& .patient-icon svg':{fontSize:20}}}
+            {['',...new Set([...(__DENTCARE_MOCK__ ? categories : []),...groups])].map((item)=><Button key={item} size="small" sx={{minHeight:43,px:1.7,'& .patient-icon':{width:24,height:24,bgcolor:'transparent',color:'inherit'},'& .patient-icon svg':{fontSize:20}}}
               startIcon={<PatientIcon/>} variant={facet===item ? 'contained' : 'outlined'} aria-pressed={facet===item} onClick={()=>setFacet(item)}>{t(item || 'All Services')}</Button>)}
           </Stack>
           <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">

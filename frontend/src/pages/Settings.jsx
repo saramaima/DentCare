@@ -9,7 +9,7 @@ import PersonOutline from '@mui/icons-material/PersonOutline';
 import { Form, Page } from '../components/Common.jsx';
 import { name, phone, email } from '../components/formFields.js';
 import { useApp } from '../context/AppContext.jsx';
-import { api } from '../api/client.js';
+import { changePassword, updateProfile } from '../api/account.js';
 import { AdminSettings } from './admin/AdminSettings.jsx';
 
 function SettingsHeading({ icon:Icon, text }) {
@@ -28,10 +28,10 @@ export function Settings() {
       <Avatar sx={{width:38,height:38,bgcolor:'primary.light',color:'primary.dark',fontWeight:800}}>{user.fullName?.[0]}</Avatar>
       <Typography variant="body2" fontWeight={750}>{user.fullName}</Typography>
     </Stack>
-    <Form fields={[name,phone,{...email,required:false,readOnly:true}]} initial={user} completed={finish}
+    <Form fields={[{...name,min:3},{...phone,required:true},{...email,required:false,readOnly:true}]} initial={user} completed={finish}
       submit={async (body) => {
-        const {data} = await api('/me',{method:'PATCH',body});
-        setUser((previous) => previous?.id === data.id ? {...previous,...data} : previous);
+        const data = await updateProfile(body);
+        setUser((previous) => previous && (data.id == null || String(previous.id) === String(data.id)) ? {...previous,...data} : previous);
       }}/>
   </Stack></Paper>;
   const security = <Paper variant="outlined" sx={{p:{xs:1.7,sm:2.1}}}><Stack gap={1.6}>
@@ -39,7 +39,8 @@ export function Settings() {
     <Form fields={[
       {name:'currentPassword',label:'Current password',type:'password',required:true},
       {name:'newPassword',label:'New password',type:'password',required:true,min:8},
-    ]} submit={async (body) => {await api('/me/password',{method:'PATCH',body}); signOut();}}/>
+      {name:'confirmPassword',label:'Confirm new password',type:'password',required:true,min:8},
+    ]} submit={async (body) => {await changePassword(body); signOut();}}/>
   </Stack></Paper>;
   if (admin) return <AdminSettings/>;
   if (patient && params.get('account')!=='1') return <PatientSettings/>;

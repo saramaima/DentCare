@@ -9,7 +9,7 @@ import NotificationsNone from '@mui/icons-material/NotificationsNone';
 import LanguageOutlined from '@mui/icons-material/LanguageOutlined';
 import NightsStayOutlined from '@mui/icons-material/NightsStayOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
-import { api } from '../../api/client.js';
+import { changePassword, updateProfile } from '../../api/account.js';
 import { ErrorNotice, Field, Form, Modal } from '../../components/Common.jsx';
 import { email, name, phone } from '../../components/formFields.js';
 import { useApp } from '../../context/AppContext.jsx';
@@ -70,10 +70,10 @@ export function DoctorSettings() {
       {notification('Email Reminders','Receive important updates by email.',MailOutline,preferences.emailReminders,(value)=>apply('emailReminders',value),!online || saving)}
     </DoctorPanel>
     {edit==='profile' && <Modal title="Edit Profile" close={()=>setEdit('')}>
-      <Form fields={[name,phone,{...email,required:false,readOnly:true}]} initial={user} completed={finish}
+      <Form fields={[{...name,min:3},{...phone,required:true},{...email,required:false,readOnly:true}]} initial={user} completed={finish}
         submit={async (body)=>{
-          const {data}=await api('/me',{method:'PATCH',body});
-          setUser((previous)=>previous?.id===data.id ? {...previous,...data} : previous);
+          const data = await updateProfile(body);
+          setUser((previous)=>previous && (data.id == null || String(previous.id) === String(data.id)) ? {...previous,...data} : previous);
         }}/>
       <Button sx={{mt:1.25}} onClick={()=>setEdit('password')}>{t('Change password')}</Button>
     </Modal>}
@@ -81,7 +81,8 @@ export function DoctorSettings() {
       <Form fields={[
         {name:'currentPassword',label:'Current password',type:'password',required:true},
         {name:'newPassword',label:'New password',type:'password',min:8,required:true},
-      ]} submit={async (body)=>{await api('/me/password',{method:'PATCH',body});signOut();}}/>
+        {name:'confirmPassword',label:'Confirm new password',type:'password',required:true,min:8},
+      ]} submit={async (body)=>{await changePassword(body);signOut();}}/>
     </Modal>}
   </Stack>;
 }

@@ -83,9 +83,10 @@ export function AdminDashboard() {
   const lastWeek = {fromDate:clinicDate(Date.now()-6*86400000),toDate:today};
   const overviewQuery = period === 'month' ? month : period === 'week' ? lastWeek : custom;
   const totals = useResource('/dashboard');
-  const monthData = useResource('/dashboard',month);
-  const todayData = useResource('/dashboard',{fromDate:today,toDate:today});
-  const extra = useResource(period === 'month' ? null : '/dashboard',overviewQuery);
+  const report = __DENTCARE_MOCK__ ? '/dashboard' : '/dashboard/reports';
+  const monthData = useResource(report,month);
+  const todayData = totals;
+  const extra = useResource(period === 'month' ? null : report,overviewQuery);
   const overview = period === 'month' ? monthData : extra;
   const activity = useResource('/notifications',{page:1,limit:expanded ? 12 : 3});
   const lang = preferences.language;
@@ -146,7 +147,7 @@ export function AdminDashboard() {
         </Resource>
       </Panel>
     </Box>
-    <Panel title="Recent Activity" icon={ScheduleOutlined}
+    <Panel title="Recent notifications" icon={ScheduleOutlined}
       action={<Button size="small" onClick={() => setExpanded(!expanded)}>{t(expanded ? 'Show less' : 'View All')}</Button>}>
       <Resource resource={activity} empty>{(rows) => <Stack divider={<Box sx={{borderTop:1,borderColor:'divider',ml:2}}/>} sx={{pl:.5}}>
         {rows.map((item) => <Stack key={item.id} direction="row" alignItems="center" gap={1.4} sx={{py:.8}}>

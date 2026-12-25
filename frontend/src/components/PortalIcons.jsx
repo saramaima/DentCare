@@ -6,6 +6,6 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { ToothIcon } from './Brand.jsx';
 export const portalIcons = {
-  dashboard:DashboardOutlined, appointments:CalendarTodayOutlined, doctors:MedicalServicesOutlined,
+  dashboard:DashboardOutlined, schedules:CalendarTodayOutlined, appointments:CalendarTodayOutlined, doctors:MedicalServicesOutlined,
   patients:PeopleOutline, services:ToothIcon, invoices:ReceiptLongOutlined, settings:SettingsOutlined,
 };

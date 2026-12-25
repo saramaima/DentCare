@@ -59,13 +59,13 @@ export function AdminPatients({search,revision,onEdit,onDeactivate}) {
   return <AdminList key={search} path="/patients" initialSearch={search} pageSize={5} refreshKey={revision} reset iconReset facetsFirst
     searchLabel="Search by name, phone or email…" searchWidth={560} columns={[]} filterPadding={{xs:1.5,lg:2.75}}
     sectionSpacing={{xs:2.35,lg:3.5}} tableCellPadding={1.9}
-    filters={[{name:'active',label:'Status',emptyLabel:'All Status',sx:{minWidth:{xs:160,xl:250}},
+    filters={[{name:'isActive',label:'Status',emptyLabel:'All Status',sx:{minWidth:{xs:160,xl:250}},
       options:[['','All Status'],['true','Active'],['false','Inactive']]}]}
     facets={[{name:'gender',label:'Gender',all:'All Genders',value:patientGender,sx:{minWidth:{xs:160,xl:250}}}]}
     renderTable={(rows,actions,from) => <PatientRows rows={rows} actions={actions} from={from}/>}
     actions={(row) => <>
       <AdminAction kind="view" label="View" to={'/patients/'+row.id}/>
       <AdminAction kind="edit" label="Edit" onClick={() => onEdit(row)}/>
-      {row.isActive && <AdminAction kind="remove" label="Deactivate" onClick={() => onDeactivate(row)}/>}
+      <AdminAction kind={row.isActive?'remove':'edit'} label={row.isActive?'Deactivate':'Activate'} onClick={() => onDeactivate(row)}/>
     </>}/>;
 }

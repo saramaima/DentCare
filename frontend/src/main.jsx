@@ -11,6 +11,7 @@ import { Dashboard } from './pages/Dashboard.jsx';
 import { Appointments } from './pages/Appointments.jsx';
 import { Catalog, CatalogDetails } from './pages/Catalog.jsx';
 import { Invoices } from './pages/Invoices.jsx';
+import { SchedulePage } from './pages/Schedules.jsx';
 import { Settings } from './pages/Settings.jsx';
 
 function RequireSession() {
@@ -29,11 +30,12 @@ function NotFound() {
 
 createRoot(document.getElementById('root')).render(<AppProvider><DentTheme><BrowserRouter><Routes>
   <Route path="/login" element={<Auth/>}/>
-  <Route path="/register" element={<Auth register/>}/>
+  <Route path="/register" element={<Auth key="register" register/>}/>
   <Route element={<RequireSession/>}>
     <Route index element={<Navigate to="/dashboard" replace/>}/>
     <Route path="/dashboard" element={<Dashboard/>}/>
     <Route path="/appointments" element={<Appointments/>}/>
+    <Route path="/schedules" element={<Scope module="schedules"><SchedulePage/></Scope>}/>
     <Route path="/settings" element={<Settings/>}/>
     {['doctors','patients','services'].map((module) => <Route key={module} path={'/'+module} element={<Scope module={module}><Catalog key={module} kind={module}/></Scope>}/>)}
     {['doctors','patients'].map((module) => <Route key={module} path={'/'+module+'/:id'} element={<Scope module={module}><CatalogDetails key={module} kind={module}/></Scope>}/>)}
