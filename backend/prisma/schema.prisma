@@ -1,0 +1,287 @@
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "mts"
+  importFileExtension    = "mts"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ==============================
+// ENUMS
+// ==============================
+
+enum Role {
+  ADMIN
+  DOCTOR
+  PATIENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum ScheduleClosureStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum ClosureProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RESCHEDULED
+  NO_SUGGESTION
+}
+
+// ==============================
+// 1. USERS
+// ==============================
+
+model User {
+  user_id       Int      @id @default(autoincrement())
+  full_name     String   @db.VarChar(100)
+  email         String   @unique @db.VarChar(255)
+  password_hash String   @db.VarChar(255)
+  phone         String   @db.VarChar(20)
+  role          Role
+  is_active     Boolean  @default(true)
+  token_version Int      @default(0)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  doctor  Doctor?
+  patient Patient?
+
+  createdScheduleClosures ScheduleClosure[] @relation("ScheduleClosureCreator")
+
+  @@map("users")
+}
+
+// ==============================
+// 2. DOCTORS
+// ==============================
+
+model Doctor {
+  doctor_id          Int     @id @default(autoincrement())
+  user_id            Int     @unique
+  specialization     String  @db.VarChar(100)
+  license_number     String  @unique @db.VarChar(50)
+  experience_years   Int     @default(0)
+  bio                String? @db.Text
+  google_calendar_id String? @unique @db.VarChar(255)
+
+  user         User             @relation(fields: [user_id], references: [user_id], onDelete: Restrict)
+  schedules    DoctorSchedule[]
+  services     DoctorService[]
+  appointments Appointment[]
+  scheduleClosures ScheduleClosure[]
+
+  @@map("doctors")
+}
+
+// ==============================
+// 3. PATIENTS
+// ==============================
+
+model Patient {
+  patient_id    Int      @id @default(autoincrement())
+  user_id       Int      @unique
+  date_of_birth DateTime @db.Date
+  gender        Gender
+  address       String?  @db.VarChar(255)
+
+  user         User          @relation(fields: [user_id], references: [user_id], onDelete: Restrict)
+  appointments Appointment[]
+
+  @@map("patients")
+}
+
+// ==============================
+// 4. SERVICES
+// ==============================
+
+model Service {
+  service_id       Int      @id @default(autoincrement())
+  name             String   @unique @db.VarChar(100)
+  description      String?  @db.Text
+  price            Decimal  @db.Decimal(10, 2)
+  duration_minutes Int
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  doctors      DoctorService[]
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+// ==============================
+// 5. DOCTOR SCHEDULES
+// ==============================
+
+model DoctorSchedule {
+  schedule_id  Int      @id @default(autoincrement())
+  doctor_id    Int
+  work_date    DateTime @db.Date
+  start_time   DateTime @db.Time(0)
+  end_time     DateTime @db.Time(0)
+  is_available Boolean  @default(true)
+
+  doctor Doctor @relation(fields: [doctor_id], references: [doctor_id], onDelete: Restrict)
+
+  @@unique([doctor_id, work_date, start_time])
+  @@map("doctor_schedules")
+}
+
+// ==============================
+// 6. DOCTOR SERVICES
+// ==============================
+
+model DoctorService {
+  doctor_id  Int
+  service_id Int
+
+  doctor  Doctor  @relation(fields: [doctor_id], references: [doctor_id], onDelete: Restrict)
+  service Service @relation(fields: [service_id], references: [service_id], onDelete: Restrict)
+
+  @@id([doctor_id, service_id])
+  @@index([service_id])
+  @@map("doctor_services")
+}
+
+// ==============================
+// 7. APPOINTMENTS
+// ==============================
+
+model Appointment {
+  appointment_id Int               @id @default(autoincrement())
+  patient_id     Int
+  doctor_id      Int
+  service_id     Int
+  start_at       DateTime
+  end_at         DateTime
+  status         AppointmentStatus @default(CONFIRMED)
+  booked_price   Decimal           @db.Decimal(10, 2)
+  notes          String?           @db.Text
+  created_at     DateTime          @default(now())
+  updated_at     DateTime          @updatedAt
+
+  patient Patient @relation(fields: [patient_id], references: [patient_id], onDelete: Restrict)
+  doctor  Doctor  @relation(fields: [doctor_id], references: [doctor_id], onDelete: Restrict)
+  service Service @relation(fields: [service_id], references: [service_id], onDelete: Restrict)
+
+  invoice Invoice?
+
+  closureProposals ClosureRescheduleProposal[]
+
+  @@index([doctor_id, start_at, end_at])
+  @@index([patient_id, start_at])
+  @@index([status, start_at])
+  @@map("appointments")
+}
+
+// ==============================
+// 8. INVOICES
+// ==============================
+
+model Invoice {
+  invoice_id     Int           @id @default(autoincrement())
+  appointment_id Int           @unique
+  total_amount   Decimal       @db.Decimal(10, 2)
+  discount       Decimal       @default(0) @db.Decimal(10, 2)
+  final_amount   Decimal       @db.Decimal(10, 2)
+  payment_status PaymentStatus @default(UNPAID)
+  paid_at        DateTime?
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+
+  appointment Appointment @relation(fields: [appointment_id], references: [appointment_id], onDelete: Restrict)
+
+  @@index([payment_status, created_at])
+  @@map("invoices")
+}
+
+// ==============================
+// 9. SCHEDULE CLOSURES
+// ==============================
+
+model ScheduleClosure {
+  closure_id          Int      @id @default(autoincrement())
+  doctor_id           Int
+  created_by_user_id  Int
+  start_at            DateTime
+  end_at              DateTime
+  reason              String?  @db.VarChar(255)
+  status              ScheduleClosureStatus @default(ACTIVE)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  doctor     Doctor @relation(fields: [doctor_id], references: [doctor_id], onDelete: Restrict)
+  createdBy  User   @relation("ScheduleClosureCreator", fields: [created_by_user_id], references: [user_id], onDelete: Restrict)
+
+  proposals ClosureRescheduleProposal[]
+
+  @@index([doctor_id, start_at, end_at])
+  @@index([status, start_at])
+  @@map("schedule_closures")
+}
+
+
+// ==============================
+// 10. CLOSURE RESCHEDULE PROPOSALS
+// ==============================
+
+model ClosureRescheduleProposal {
+  proposal_id        Int      @id @default(autoincrement())
+  closure_id         Int
+  appointment_id     Int
+  proposed_start_at  DateTime?
+  proposed_end_at    DateTime?
+  status             ClosureProposalStatus @default(PENDING)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  closure     ScheduleClosure @relation(fields: [closure_id], references: [closure_id], onDelete: Restrict)
+  appointment Appointment    @relation(fields: [appointment_id], references: [appointment_id], onDelete: Restrict)
+
+  options ClosureRescheduleOption[]
+
+  @@unique([closure_id, appointment_id])
+  @@index([appointment_id, status])
+  @@map("closure_reschedule_proposals")
+}
+
+model ClosureRescheduleOption {
+  option_id    Int      @id @default(autoincrement())
+  proposal_id  Int
+  option_order Int
+  start_at     DateTime
+  end_at       DateTime
+  created_at   DateTime @default(now())
+
+  proposal ClosureRescheduleProposal @relation(fields: [proposal_id], references: [proposal_id], onDelete: Restrict)
+
+  @@unique([proposal_id, option_order])
+  @@index([proposal_id])
+  @@map("closure_reschedule_options")
+}

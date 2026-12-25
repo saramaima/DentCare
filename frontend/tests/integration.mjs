@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {bulkBody,clinicInstant,closureBody} from '../src/api/schedules.js';
+import {appointmentActions} from '../src/routes/permissions.js';
+import {findFirstSlot} from '../src/api/booking.js';
+const date='2097-01-01';
+assert.equal(clinicInstant('2026-12-24T12:35'),'2026-12-24T10:35:00.000Z');
+assert.equal(clinicInstant('2026-02-30T10:00'),null);
+const body=bulkBody('7',{fromDate:'2026-12-20',toDate:'2026-12-27',weekdays:[0,3],startTime:'09:30',endTime:'14:30'});
+assert.deepEqual(body,{doctorId:7,workDates:['2026-12-20','2026-12-23','2026-12-27'],startTime:'09:30',endTime:'14:30'});
+const plan=closureBody({version:'revision',affected:[{appointment:{appointmentId:4}}]},{4:'manual',time4:'2026-12-24T12:35'});
+assert.deepEqual(plan,{version:'revision',confirm:true,replacements:[{appointmentId:4,startAt:'2026-12-24T10:35:00.000Z'}]});
+assert.deepEqual(appointmentActions('ADMIN','CONFIRMED',date,'2097-01-02',0),['reschedule','cancel']);
+assert.deepEqual(appointmentActions('DOCTOR','CONFIRMED',date,'2097-01-02',Date.parse(date)),['IN_PROGRESS']);
+assert.deepEqual(appointmentActions('ADMIN','CONFIRMED',date,'2097-01-02',Date.parse(date)),[]);
+assert.deepEqual(appointmentActions('DOCTOR','CONFIRMED',date,'2097-01-02',Date.parse('2097-01-02')),['NO_SHOW']);
+const signal=new AbortController().signal;
+const args={doctorId:1,serviceId:2,patientId:3,signal,from:date};
+let calls=0;
+const first=await findFirstSlot(async (path,{query})=>{
+    assert.equal(query.patientId,3);
+    assert.ok(query.findNext);
+    calls++;
+    return {data:{searched:true,date:'2097-01-04',slots:[{startAt:'2097-01-04T09:00:00Z',endAt:'2097-01-04T10:00:00Z'}]}};
+},args);
+assert.equal(first.date,'2097-01-04');
+assert.equal(calls,1);
+let next;
+assert.equal(await findFirstSlot(async()=>({data:{searched:true,date,slots:[],nextWorkDate:null}}),
+    {...args,onWindow:value=>{next=value;}}),null);
+assert.equal(next,null);
+console.log('PASS clinic time, bulk shifts, manual closure, appointment actions and search response.');
